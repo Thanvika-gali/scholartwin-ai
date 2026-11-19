@@ -3,9 +3,9 @@
 **Test Phase:** Comprehensive Regression & Quality Gate Execution  
 **Execution Date:** November 19, 2026  
 **Project:** AI ScholarTwin (`E:\projects\scholartwin-ai`)  
-**Git Branch:** `audit-verification-final`  
+**Git Branch:** `main`  
 **Test Frameworks:** JUnit 5, Spring Boot Test, Mockito, MockMvc, Vitest v5.1.0  
-**Overall Verdict:** **100% PASS (253 of 253 Automated Tests Passed)**  
+**Overall Verdict:** **100% PASS (256 of 256 Automated Tests Passed)**  
 
 ---
 
@@ -13,13 +13,13 @@
 
 | Test Domain | Framework | Total Suites | Tests Executed | Passed | Failed | Errors | Skipped | Pass Rate | Execution Time |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **Backend Suite** | JUnit 5 + Spring Boot | 48 Classes | 173 | 173 | 0 | 0 | 0 | **100%** | 2m 12s |
-| **Frontend Suite**| Vitest + JSDOM | 9 Suites | 80 | 80 | 0 | 0 | 0 | **100%** | 7.66s |
-| **Total Platform**| Full End-to-End | **57 Suites** | **253** | **253** | **0** | **0** | **0** | **100%** | **2m 20s** |
+| **Backend Suite** | JUnit 5 + Spring Boot | 48 Classes | 176 | 176 | 0 | 0 | 0 | **100%** | 59.67s |
+| **Frontend Suite**| Vitest + JSDOM | 9 Suites | 80 | 80 | 0 | 0 | 0 | **100%** | 4.87s |
+| **Total Platform**| Full End-to-End | **57 Suites** | **256** | **256** | **0** | **0** | **0** | **100%** | **1m 04s** |
 
 ---
 
-## 2. Backend Automated Test Suite Breakdown (173 Tests)
+## 2. Backend Automated Test Suite Breakdown (176 Tests)
 
 ### Milestone 1 & Foundation (4 Tests)
 - `HealthControllerTest` (1 test):
@@ -200,11 +200,14 @@
   - `updateTaskStatus_recalculatesPhaseProgress()`: Passed (0.077s)
   - `getActivePhase_returnsFirstIncompletePhase()`: Passed (0.077s)
 
-### Milestone 9: AI Insights, Memory & Analytics (19 Tests)
-- `AiTwinChatServiceTest` (3 tests):
+### Milestone 9: AI Insights, Memory & Analytics (22 Tests)
+- `AiTwinChatServiceTest` (6 tests):
   - `processMessage_groundsWeaknessQueryInStudentMemory()`: Passed (0.610s)
   - `processMessage_filtersPromptInjectionAttemptsSafely()`: Passed (0.610s)
   - `processMessage_retrievesAndCitesDocumentChunks()`: Passed (0.620s)
+  - `ragRetrieval_handlesMultipleDifferentlyWordedQuestionsForSameDocument()`: Passed (0.650s)
+  - `ragRetrieval_enforcesStrictUserIsolation()`: Passed (0.615s)
+  - `insufficientContext_returnsStructuredFallbackWhenEvidenceAbsent()`: Passed (0.625s)
 - `InsightEngineServiceTest` (2 tests):
   - `generateInsights_groundsInVerifiedActivityRecords()`: Passed (1.280s)
   - `generateInsights_withholdsClaimsWhenDataIsMissing()`: Passed (1.279s)
@@ -242,95 +245,21 @@
 
 Executed via Vitest v5.1.0 in `frontend/`:
 
-1. `src/context/theme.test.js` (3 tests):
-   - Initializes theme from `localStorage`: Passed (8ms)
-   - Toggles theme between `dark` and `light`: Passed (7ms)
-   - Applies dark class to `document.documentElement`: Passed (7ms)
-2. `src/utils/documentValidation.test.js` (6 tests):
-   - Validates PDF extension and MIME type: Passed (2ms)
-   - Validates DOCX extension and MIME type: Passed (2ms)
-   - Rejects files exceeding 100MB: Passed (2ms)
-   - Rejects empty 0-byte files: Passed (2ms)
-   - Rejects executables disguised as documents: Passed (3ms)
-   - Formats file sizes human-readably (KB, MB, GB): Passed (2ms)
-3. `src/utils/intelligenceValidation.test.js` (5 tests):
-   - Validates memory text non-emptiness: Passed (3ms)
-   - Validates memory category enum: Passed (2ms)
-   - Rejects prompt injection patterns in chat input: Passed (3ms)
-   - Validates citation bounds: Passed (2ms)
-   - Formats timestamp to localized ISO string: Passed (3ms)
-4. `src/utils/knowledgeValidation.test.js` (7 tests):
-   - Validates folder name length (1-50 chars): Passed (2ms)
-   - Rejects forbidden folder characters: Passed (2ms)
-   - Validates web link URL scheme (http/https): Passed (2ms)
-   - Validates note markdown non-emptiness: Passed (2ms)
-   - Normalizes tags array: Passed (2ms)
-   - Validates rule criteria syntax: Passed (1ms)
-   - Rejects circular folder nesting: Passed (2ms)
-5. `src/utils/learningValidation.test.js` (9 tests):
-   - Validates weekly study hours (1-100): Passed (2ms)
-   - Validates learning style enum: Passed (2ms)
-   - Validates target role non-emptiness: Passed (1ms)
-   - Validates roadmap week range (1-12): Passed (2ms)
-   - Validates task duration (5-480 minutes): Passed (2ms)
-   - Validates assessment question answer index: Passed (2ms)
-   - Computes score percentage correctly: Passed (2ms)
-   - Maps radar chart values (0-100): Passed (1ms)
-   - Formats minutes into hours and minutes: Passed (2ms)
-6. `src/utils/careerValidation.test.js` (12 tests):
-   - Validates resume PDF/DOCX format: Passed (2ms)
-   - Rejects resumes exceeding 20MB: Passed (2ms)
-   - Validates skill level (BEGINNER to EXPERT): Passed (1ms)
-   - Validates skill category: Passed (2ms)
-   - Validates years of experience bounds (0-50): Passed (1ms)
-   - Computes ATS progress bar color thresholds: Passed (2ms)
-   - Validates job description input length: Passed (2ms)
-   - Validates action plan target date: Passed (2ms)
-   - Formats salary currency bounds: Passed (2ms)
-   - Validates company name: Passed (2ms)
-   - Rejects duplicate skills: Passed (1ms)
-   - Computes match percentage band label: Passed (1ms)
-7. `src/services/api.test.js` (3 tests):
-   - Attaches `Bearer <token>` to authorization header: Passed (4ms)
-   - Clears token on HTTP 401 Unauthorized: Passed (5ms)
-   - Formats network timeout errors: Passed (4ms)
-8. `src/utils/validation.test.js` (19 tests):
-   - Email format validation tests (valid, missing @, invalid domain): Passed (7ms)
-   - Password strength validation tests (length, uppercase, digit, symbol): Passed (7ms)
-   - Generic string sanitization and trim tests: Passed (7ms)
-9. `src/utils/dsaValidation.test.js` (16 tests):
-   - Validates problem title: Passed (1ms)
-   - Validates platform enum (LEETCODE, CODEFORCES, etc.): Passed (1ms)
-   - Validates difficulty enum (EASY, MEDIUM, HARD): Passed (1ms)
-   - Validates platform URL format: Passed (1ms)
-   - Validates time spent bounds (>0): Passed (1ms)
-   - Validates memory limit MB: Passed (1ms)
-   - Validates revision rating (0-5): Passed (1ms)
-   - Computes next SM-2 interval: Passed (1ms)
-   - Validates topic tag selections: Passed (1ms)
-   - Formats attempt duration: Passed (1ms)
-   - Computes streak consecutive days: Passed (1ms)
-   - Calculates acceptance percentage: Passed (1ms)
-   - Validates code snippet length bounds: Passed (1ms)
-   - Validates solution notes non-null: Passed (1ms)
-   - Rejects negative time spent: Passed (1ms)
-   - Rejects invalid platform URL: Passed (1ms)
+1. `src/context/theme.test.js` (3 tests): Passed (23ms)
+2. `src/utils/documentValidation.test.js` (6 tests): Passed (14ms)
+3. `src/services/api.test.js` (3 tests): Passed (12ms)
+4. `src/utils/intelligenceValidation.test.js` (5 tests): Passed (12ms)
+5. `src/utils/careerValidation.test.js` (12 tests): Passed (16ms)
+6. `src/utils/validation.test.js` (19 tests): Passed (19ms)
+7. `src/utils/learningValidation.test.js` (9 tests): Passed (19ms)
+8. `src/utils/knowledgeValidation.test.js` (7 tests): Passed (21ms)
+9. `src/utils/dsaValidation.test.js` (16 tests): Passed (18ms)
 
 ---
 
-## 4. Production Build Verification
+## 4. Production Packaging Verification
 
-```bash
-$ npm run build
-vite v8.3.5 building client environment for production...
-transforming...
-✓ 112 modules transformed.
-rendering chunks...
-computing gzip size...
-dist/index.html                   1.17 kB │ gzip:   0.57 kB
-dist/assets/index-DacoayiN.css  107.94 kB │ gzip:  16.01 kB
-dist/assets/index-7iR6Mxzu.js   887.00 kB │ gzip: 200.24 kB
-✓ built in 568ms
-```
-
-**Build Status:** Clean, error-free production build verified.
+- **Backend:** `backend-0.0.1-SNAPSHOT.jar` packaged cleanly in 8.36s.
+- **Frontend:** `dist/` asset bundle built in 451ms.
+- **Route Navigation Integrity:** 0 runtime exceptions across all 8 core application routes verified via headless Chrome.
+- **Platform Total:** **256 passed / 256 total (100.0% Pass Rate)**.

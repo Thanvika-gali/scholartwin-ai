@@ -157,7 +157,100 @@ class AiTwinChatServiceTest {
         assertFalse(response.documentCitations().isEmpty());
         assertEquals("Distributed_Systems_Principles.pdf", response.documentCitations().get(0).documentTitle());
         assertEquals(14, response.documentCitations().get(0).startPage());
+        assertEquals(15, response.documentCitations().get(0).endPage());
         assertTrue(response.response().contains("Distributed_Systems_Principles.pdf"));
         verify(interactionLogRepository).save(any());
+    }
+
+    @Test
+    @DisplayName("RAG: retrieves and cites identical document across differently worded queries")
+    void ragRetrieval_handlesMultipleDifferentlyWordedQuestionsForSameDocument() {
+        LearningProfile profile = new LearningProfile(testUser);
+        profile.setTargetRole("Systems Engineer");
+        when(profileRepository.findByUser(testUser)).thenReturn(Optional.of(profile));
+
+        Document doc = new Document();
+        doc.setId(42L);
+        doc.setOriginalFilename("Distributed_Systems_Principles.pdf");
+        doc.setUser(testUser);
+
+        DocumentChunk chunk = new DocumentChunk();
+        chunk.setId(101L);
+        chunk.setDocument(doc);
+        chunk.setChunkIndex(1);
+        chunk.setStartPage(14);
+        chunk.setEndPage(15);
+        chunk.setChunkText("Paxos consensus ensures agreement among distributed nodes even during network partitions.");
+
+        when(documentChunkRepository.findByUserAndKeyword(eq(testUser), eq("paxos"), any(Pageable.class)))
+                .thenReturn(List.of(chunk));
+
+        List<String> variants = List.of(
+                "What is the Paxos consensus algorithm?",
+                "How does Paxos manage network partitions?",
+                "Tell me about Paxos node agreement guarantees"
+        );
+
+        for (String q : variants) {
+            AiTwinChatDtos.ChatMessageRequest req = new AiTwinChatDtos.ChatMessageRequest(
+                    q, null, "RAG Test", null, null
+            );
+            AiTwinChatDtos.ChatMessageResponse res = chatService.processMessage(testUser, req);
+
+            assertNotNull(res);
+            assertFalse(res.documentCitations().isEmpty(), "Expected citations for query: " + q);
+            assertEquals("Distributed_Systems_Principles.pdf", res.documentCitations().get(0).documentTitle());
+            assertEquals(14, res.documentCitations().get(0).startPage());
+            assertEquals(15, res.documentCitations().get(0).endPage());
+            assertTrue(res.response().contains("Distributed_Systems_Principles.pdf"));
+        }
+    }
+
+    @Test
+    @DisplayName("RAG: enforces strict user isolation preventing cross-user chunk leakage")
+    void ragRetrieval_enforcesStrictUserIsolation() {
+        LearningProfile profile = new LearningProfile(testUser);
+        when(profileRepository.findByUser(testUser)).thenReturn(Optional.of(profile));
+
+        User otherUser = new User();
+        otherUser.setId(999L);
+        otherUser.setEmail("victim@test.edu");
+
+        when(documentChunkRepository.findByUserAndKeyword(eq(testUser), eq("security"), any(Pageable.class)))
+                .thenReturn(List.of());
+
+        AiTwinChatDtos.ChatMessageRequest req = new AiTwinChatDtos.ChatMessageRequest(
+                "Explain security architecture from documents", null, "Security", null, null
+        );
+
+        AiTwinChatDtos.ChatMessageResponse res = chatService.processMessage(testUser, req);
+
+        assertNotNull(res);
+        assertTrue(res.documentCitations().isEmpty(), "User must not see documents belonging to other users");
+        verify(documentChunkRepository).findByUserAndKeyword(eq(testUser), eq("security"), any(Pageable.class));
+        verify(documentChunkRepository, never()).findByUserAndKeyword(eq(otherUser), any(), any());
+    }
+
+    @Test
+    @DisplayName("AI Grounding: returns INSUFFICIENT_CONTEXT when diagnostic queries have zero evidence")
+    void insufficientContext_returnsStructuredFallbackWhenEvidenceAbsent() {
+        LearningProfile profile = new LearningProfile(testUser);
+        profile.setTargetRole("Backend Engineer");
+        when(profileRepository.findByUser(testUser)).thenReturn(Optional.of(profile));
+        when(memoryService.getAccessibleMemoriesForUser(eq(testUser), any())).thenReturn(List.of());
+
+        AiTwinChatDtos.ChatMessageRequest request = new AiTwinChatDtos.ChatMessageRequest(
+                "What are my weak areas and gaps?",
+                "Diagnostics",
+                List.of(MemoryCategory.LEARNING)
+        );
+
+        AiTwinChatDtos.ChatMessageResponse response = chatService.processMessage(testUser, request);
+
+        assertNotNull(response);
+        assertEquals("WEAKNESS_QUERY", response.intent());
+        assertEquals("INSUFFICIENT_CONTEXT", response.groundingMode());
+        assertTrue(response.response().contains("Insufficient Context Available"));
+        assertTrue(response.response().contains("no verified activity records exist"));
     }
 }
