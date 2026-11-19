@@ -11,10 +11,15 @@ public class AiTwinChatDtos {
             String message,
             String prompt,
             String conversationTopic,
-            List<MemoryCategory> includeContextCategories
+            List<MemoryCategory> includeContextCategories,
+            Long documentId
     ) {
         public ChatMessageRequest(String message, String conversationTopic, List<MemoryCategory> includeContextCategories) {
-            this(message, null, conversationTopic, includeContextCategories);
+            this(message, null, conversationTopic, includeContextCategories, null);
+        }
+
+        public ChatMessageRequest(String message, String prompt, String conversationTopic, List<MemoryCategory> includeContextCategories) {
+            this(message, prompt, conversationTopic, includeContextCategories, null);
         }
 
         public String effectiveMessage() {
@@ -31,6 +36,14 @@ public class AiTwinChatDtos {
             String content
     ) {}
 
+    public record DocumentCitationItem(
+            Long documentId,
+            String documentTitle,
+            int startPage,
+            int endPage,
+            String excerpt
+    ) {}
+
     public record ChatMessageResponse(
             String response,
             String reply,
@@ -38,10 +51,25 @@ public class AiTwinChatDtos {
             String groundingMode,
             List<MemoryContextItem> usedMemories,
             List<MemoryContextItem> groundedMemories,
+            List<DocumentCitationItem> documentCitations,
             List<String> suggestedFollowUps,
             int candidateMemoriesIdentifiedCount,
             long latencyMs
-    ) {}
+    ) {
+        public ChatMessageResponse(
+                String response,
+                String reply,
+                String intent,
+                String groundingMode,
+                List<MemoryContextItem> usedMemories,
+                List<MemoryContextItem> groundedMemories,
+                List<String> suggestedFollowUps,
+                int candidateMemoriesIdentifiedCount,
+                long latencyMs
+        ) {
+            this(response, reply, intent, groundingMode, usedMemories, groundedMemories, List.of(), suggestedFollowUps, candidateMemoriesIdentifiedCount, latencyMs);
+        }
+    }
 
     public record ChatHistoryItem(
             Long id,

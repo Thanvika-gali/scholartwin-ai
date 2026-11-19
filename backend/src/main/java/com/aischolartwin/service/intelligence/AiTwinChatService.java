@@ -2,10 +2,12 @@ package com.aischolartwin.service.intelligence;
 
 import com.aischolartwin.dto.intelligence.AiTwinChatDtos.*;
 import com.aischolartwin.dto.intelligence.MemoryDtos;
+import com.aischolartwin.entity.DocumentChunk;
 import com.aischolartwin.entity.KnowledgeItem;
 import com.aischolartwin.entity.User;
 import com.aischolartwin.entity.intelligence.*;
 import com.aischolartwin.entity.learning.LearningProfile;
+import com.aischolartwin.repository.DocumentChunkRepository;
 import com.aischolartwin.repository.KnowledgeItemRepository;
 import com.aischolartwin.repository.intelligence.AIInteractionLogRepository;
 import com.aischolartwin.repository.intelligence.MemoryPreferenceRepository;
@@ -14,7 +16,9 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -38,6 +42,7 @@ public class AiTwinChatService {
     private final KnowledgeItemRepository knowledgeItemRepository;
     private final AIInteractionLogRepository interactionLogRepository;
     private final ObjectMapper objectMapper;
+    private final DocumentChunkRepository documentChunkRepository;
 
     @Value("${gemini.api.key:}")
     private String geminiApiKey;
@@ -50,18 +55,30 @@ public class AiTwinChatService {
             Pattern.CASE_INSENSITIVE
     );
 
+    @Autowired
     public AiTwinChatService(MemoryService memoryService,
                             MemoryPreferenceRepository preferenceRepository,
                             LearningProfileRepository profileRepository,
                             KnowledgeItemRepository knowledgeItemRepository,
                             AIInteractionLogRepository interactionLogRepository,
-                            ObjectMapper objectMapper) {
+                            ObjectMapper objectMapper,
+                            @Autowired(required = false) DocumentChunkRepository documentChunkRepository) {
         this.memoryService = memoryService;
         this.preferenceRepository = preferenceRepository;
         this.profileRepository = profileRepository;
         this.knowledgeItemRepository = knowledgeItemRepository;
         this.interactionLogRepository = interactionLogRepository;
         this.objectMapper = objectMapper;
+        this.documentChunkRepository = documentChunkRepository;
+    }
+
+    public AiTwinChatService(MemoryService memoryService,
+                            MemoryPreferenceRepository preferenceRepository,
+                            LearningProfileRepository profileRepository,
+                            KnowledgeItemRepository knowledgeItemRepository,
+                            AIInteractionLogRepository interactionLogRepository,
+                            ObjectMapper objectMapper) {
+        this(memoryService, preferenceRepository, profileRepository, knowledgeItemRepository, interactionLogRepository, objectMapper, null);
     }
 
     @Transactional
@@ -106,6 +123,65 @@ public class AiTwinChatService {
             }
         } catch (Exception ignored) {}
 
+        // 3.5. Retrieve Academic Document Chunks (RAG Grounding)
+        List<DocumentCitationItem> documentCitations = new ArrayList<>();
+        StringBuilder docContextBuilder = new StringBuilder();
+        if (documentChunkRepository != null) {
+            try {
+                List<String> searchKeywords = extractSearchKeywords(sanitizedQuery);
+                List<DocumentChunk> matchedChunks = new ArrayList<>();
+                Set<Long> seenChunkIds = new HashSet<>();
+
+                for (String kw : searchKeywords) {
+                    if (matchedChunks.size() >= 4) break;
+                    List<DocumentChunk> chunks;
+                    if (request.documentId() != null) {
+                        chunks = documentChunkRepository.findByDocumentIdAndUserAndKeyword(
+                                request.documentId(), user, kw, PageRequest.of(0, 4)
+                        );
+                    } else {
+                        chunks = documentChunkRepository.findByUserAndKeyword(
+                                user, kw, PageRequest.of(0, 4)
+                        );
+                    }
+                    if (chunks != null) {
+                        for (DocumentChunk c : chunks) {
+                            if (seenChunkIds.add(c.getId())) {
+                                matchedChunks.add(c);
+                                if (matchedChunks.size() >= 4) break;
+                            }
+                        }
+                    }
+                }
+
+                if (!matchedChunks.isEmpty()) {
+                    docContextBuilder.append("--- RETRIEVED ACADEMIC DOCUMENTS ---\n");
+                    for (DocumentChunk chunk : matchedChunks) {
+                        String docTitle = (chunk.getDocument() != null && chunk.getDocument().getOriginalFilename() != null)
+                                ? chunk.getDocument().getOriginalFilename() : "Academic Document";
+                        int startP = chunk.getStartPage() > 0 ? chunk.getStartPage() : 1;
+                        int endP = chunk.getEndPage() > 0 ? chunk.getEndPage() : startP;
+                        String excerpt = chunk.getChunkText();
+                        if (excerpt != null && excerpt.length() > 250) {
+                            excerpt = excerpt.substring(0, 250) + "...";
+                        }
+                        documentCitations.add(new DocumentCitationItem(
+                                chunk.getDocument() != null ? chunk.getDocument().getId() : null,
+                                docTitle,
+                                startP,
+                                endP,
+                                excerpt
+                        ));
+                        docContextBuilder.append("[Document: ").append(docTitle)
+                                .append(" (Pages ").append(startP).append("-").append(endP).append(")]\n")
+                                .append(chunk.getChunkText()).append("\n\n");
+                    }
+                }
+            } catch (Exception e) {
+                log.warn("Failed retrieving document chunks for RAG: {}", e.getMessage());
+            }
+        }
+
         // 4. Student Role & Background
         String targetRole = profileRepository.findByUser(user)
                 .map(LearningProfile::getTargetRole)
@@ -118,7 +194,7 @@ public class AiTwinChatService {
 
         if (apiKey != null && !apiKey.isBlank()) {
             try {
-                responseText = callGemini(apiKey, sanitizedQuery, targetRole, memoryContextBuilder.toString(), vaultContextBuilder.toString());
+                responseText = callGemini(apiKey, sanitizedQuery, targetRole, memoryContextBuilder.toString(), vaultContextBuilder.toString(), docContextBuilder.toString());
                 groundingMode = "GEMINI_RESPONSE";
             } catch (Exception e) {
                 log.warn("Gemini call failed, falling back to rule-based engine: {}", e.getMessage());
@@ -129,7 +205,7 @@ public class AiTwinChatService {
                     groundingMode = "INSUFFICIENT_CONTEXT";
                 } else {
                     responseText = "[Notice: Gemini API is temporarily unavailable; responding using verified local profile records]\n\n" +
-                            generateGroundedFallback(sanitizedQuery, intent, targetRole, accessibleMemories);
+                            generateGroundedFallback(sanitizedQuery, intent, targetRole, accessibleMemories, documentCitations);
                     groundingMode = "PROVIDER_UNAVAILABLE";
                 }
             }
@@ -140,7 +216,7 @@ public class AiTwinChatService {
                         "Please complete assessments, log study sessions, or add explicit memories in the Memory Center.";
                 groundingMode = "INSUFFICIENT_CONTEXT";
             } else {
-                responseText = generateGroundedFallback(sanitizedQuery, intent, targetRole, accessibleMemories);
+                responseText = generateGroundedFallback(sanitizedQuery, intent, targetRole, accessibleMemories, documentCitations);
                 groundingMode = "RULE_BASED_FALLBACK";
             }
         }
@@ -157,13 +233,14 @@ public class AiTwinChatService {
         // 7. Log Interaction
         try {
             String memoryIdsJson = objectMapper.writeValueAsString(usedMemoryIds);
+            String citationsJson = objectMapper.writeValueAsString(documentCitations);
             AIInteractionLog logEntry = new AIInteractionLog(
                     user,
                     sanitizedQuery,
                     responseText,
                     intent,
                     memoryIdsJson,
-                    "[]",
+                    citationsJson,
                     groundingMode,
                     candidateMemoriesCount,
                     latency
@@ -182,6 +259,7 @@ public class AiTwinChatService {
                 groundingMode,
                 usedMemories,
                 usedMemories,
+                documentCitations,
                 followUps,
                 candidateMemoriesCount,
                 latency
@@ -237,10 +315,29 @@ public class AiTwinChatService {
         }
     }
 
-    private String callGemini(String apiKey, String query, String targetRole, String memoryCtx, String vaultCtx) throws Exception {
+    private List<String> extractSearchKeywords(String query) {
+        if (query == null || query.isBlank()) return Collections.emptyList();
+        Set<String> stopWords = Set.of(
+                "what", "is", "the", "how", "to", "explain", "in", "for", "a", "an", "and", "or", "of",
+                "my", "your", "can", "you", "tell", "me", "about", "with", "from", "at", "by", "this",
+                "that", "are", "was", "were", "be", "been", "being", "have", "has", "had", "do", "does", "did", "show"
+        );
+        String[] words = query.toLowerCase().replaceAll("[^a-zA-Z0-9\\s]", " ").split("\\s+");
+        List<String> keywords = new ArrayList<>();
+        for (String w : words) {
+            if (w.length() >= 3 && !stopWords.contains(w)) {
+                keywords.add(w);
+            }
+        }
+        return keywords;
+    }
+
+    private String callGemini(String apiKey, String query, String targetRole, String memoryCtx, String vaultCtx, String docCtx) throws Exception {
         String prompt = """
                 You are AI ScholarTwin, the student's personalized academic twin and engineering mentor.
                 Student Target Role: %s
+                
+                %s
                 
                 %s
                 
@@ -251,10 +348,11 @@ public class AiTwinChatService {
                 
                 Instructions:
                 1. Always prioritize and cite the student's stored memories and actual academic records above.
-                2. If the user asks about their weak areas, target role, or progress, use the exact facts from their memory.
-                3. When information is missing, explicitly state that no record exists in their profile rather than hallucinating.
-                4. Maintain an encouraging, precise, technical tone with clean markdown formatting.
-                """.formatted(targetRole, memoryCtx, vaultCtx, query);
+                2. When academic document chunks are provided, explicitly reference them and quote relevant concepts.
+                3. If the user asks about their weak areas, target role, or progress, use the exact facts from their memory.
+                4. When information is missing, explicitly state that no record exists in their profile rather than hallucinating.
+                5. Maintain an encouraging, precise, technical tone with clean markdown formatting.
+                """.formatted(targetRole, memoryCtx, vaultCtx, docCtx, query);
 
         Map<String, Object> body = Map.of(
                 "contents", List.of(
@@ -285,7 +383,7 @@ public class AiTwinChatService {
         return "WEAKNESS_QUERY".equals(intent) || "CAREER_READINESS".equals(intent) || "REVISION_QUERY".equals(intent);
     }
 
-    private String generateGroundedFallback(String query, String intent, String targetRole, List<UserMemory> memories) {
+    private String generateGroundedFallback(String query, String intent, String targetRole, List<UserMemory> memories, List<DocumentCitationItem> citations) {
         StringBuilder sb = new StringBuilder();
         sb.append("### [Rule-Based Fallback Response]\n\n");
 
@@ -319,7 +417,16 @@ public class AiTwinChatService {
             sb.append("Based on your stored context for **").append(targetRole).append("**:\n\n");
             sb.append(query).append(" is a critical topic in modern systems engineering. Focus on invariant guarantees, time/space complexity tradeoffs, and thread-safety under concurrent load.\n\n");
             if (!memories.isEmpty()) {
-                sb.append("*Grounded in ").append(memories.size()).append(" active profile memories across your learning vault.*");
+                sb.append("*Grounded in ").append(memories.size()).append(" active profile memories across your learning vault.*\n\n");
+            }
+        }
+
+        if (citations != null && !citations.isEmpty()) {
+            sb.append("\n**Grounded Academic Document Sources:**\n");
+            for (DocumentCitationItem cite : citations) {
+                sb.append("- **").append(cite.documentTitle()).append("** (Pages ").append(cite.startPage())
+                        .append("-").append(cite.endPage()).append("): \"")
+                        .append(cite.excerpt()).append("\"\n");
             }
         }
 

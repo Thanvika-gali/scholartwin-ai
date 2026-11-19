@@ -33,11 +33,10 @@ public class RecommendationEngineService {
     private final LearningTaskRepository taskRepository;
     private final SpacedRevisionItemRepository revisionRepository;
 
-    @org.springframework.beans.factory.annotation.Autowired
     public RecommendationEngineService(AIRecommendationRepository recommendationRepository,
-                                       LearningProfileRepository profileRepository,
-                                       LearningTaskRepository taskRepository,
-                                       SpacedRevisionItemRepository revisionRepository) {
+            LearningProfileRepository profileRepository,
+            LearningTaskRepository taskRepository,
+            SpacedRevisionItemRepository revisionRepository) {
         this.recommendationRepository = recommendationRepository;
         this.profileRepository = profileRepository;
         this.taskRepository = taskRepository;
@@ -47,7 +46,8 @@ public class RecommendationEngineService {
     @Transactional(readOnly = true)
     public List<RecommendationDtos.RecommendationResponse> getRecommendations(User user, RecommendationStatus status) {
         RecommendationStatus targetStatus = status != null ? status : RecommendationStatus.PENDING;
-        List<AIRecommendation> recs = recommendationRepository.findByUserAndStatusOrderByCreatedAtDesc(user, targetStatus);
+        List<AIRecommendation> recs = recommendationRepository.findByUserAndStatusOrderByCreatedAtDesc(user,
+                targetStatus);
         return recs.stream().map(RecommendationDtos.RecommendationResponse::fromEntity).toList();
     }
 
@@ -68,8 +68,7 @@ public class RecommendationEngineService {
                             "Your academic profile records weak areas that have not been reinforced recently.",
                             "Profile weak concepts: " + p.getWeakAreas(),
                             "Open Spaced Revision Engine and review due flashcards.",
-                            "/learning?tab=spaced-revision"
-                    ));
+                            "/learning?tab=spaced-revision"));
                 }
             }
         });
@@ -88,8 +87,7 @@ public class RecommendationEngineService {
                         "Your active roadmap has pending tasks scheduled in current phase.",
                         "Estimated time: " + firstPending.getEstimatedMinutes() + " minutes",
                         "Study the task objectives and complete practical exercises.",
-                        "/learning?tab=roadmaps"
-                ));
+                        "/learning?tab=roadmaps"));
             }
         }
 
@@ -104,8 +102,7 @@ public class RecommendationEngineService {
                     "Consistent pattern practice increases problem-solving speed and optimal complexity recall.",
                     "DSA tracker has high-priority unsolved problem sets.",
                     "Visit DSA Tracker and log code submissions for Tree traversals.",
-                    "/dsa"
-            ));
+                    "/dsa"));
         }
 
         // 4. Resume ATS Optimization
@@ -119,8 +116,7 @@ public class RecommendationEngineService {
                     "Matching technical keywords against job descriptions improves interview shortlist rate.",
                     "Career Hub has new target role benchmark matrices.",
                     "Upload and re-scan your latest resume PDF in Career & Resume Hub.",
-                    "/career"
-            ));
+                    "/career"));
         }
 
         if (!candidates.isEmpty()) {
@@ -170,7 +166,7 @@ public class RecommendationEngineService {
         return recommendationRepository.existsByUserAndTitleIgnoreCaseAndStatusIn(
                 user,
                 title,
-                List.of(RecommendationStatus.PENDING, RecommendationStatus.ACCEPTED, RecommendationStatus.COMPLETED, RecommendationStatus.DISMISSED)
-        );
+                List.of(RecommendationStatus.PENDING, RecommendationStatus.ACCEPTED, RecommendationStatus.COMPLETED,
+                        RecommendationStatus.DISMISSED));
     }
 }

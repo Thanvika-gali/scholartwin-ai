@@ -159,9 +159,19 @@ public class JobDescriptionService {
             }
         }
 
-        double reqWeight = requiredSkills.isEmpty() ? 75.0 : ((double) matchedRequired.size() / requiredSkills.size()) * 75.0;
-        double prefWeight = preferredSkills.isEmpty() ? 25.0 : ((double) matchedPreferred.size() / preferredSkills.size()) * 25.0;
-        double overallMatch = Math.round((reqWeight + prefWeight) * 10.0) / 10.0;
+        double overallMatch;
+        if (requiredSkills.isEmpty() && preferredSkills.isEmpty()) {
+            overallMatch = 0.0;
+        } else if (preferredSkills.isEmpty()) {
+            overallMatch = ((double) matchedRequired.size() / requiredSkills.size()) * 100.0;
+        } else if (requiredSkills.isEmpty()) {
+            overallMatch = ((double) matchedPreferred.size() / preferredSkills.size()) * 100.0;
+        } else {
+            double reqWeight = ((double) matchedRequired.size() / requiredSkills.size()) * 75.0;
+            double prefWeight = ((double) matchedPreferred.size() / preferredSkills.size()) * 25.0;
+            overallMatch = reqWeight + prefWeight;
+        }
+        overallMatch = Math.round(overallMatch * 10.0) / 10.0;
 
         // Extract Experience and Education requirements
         String expReq = extractRegex(rawText, EXP_PATTERN);

@@ -82,5 +82,50 @@ class JobDescriptionServiceTest {
         assertTrue(response.matchPercentage() > 40.0);
         assertFalse(response.tailoredSuggestions().isEmpty());
     }
+
+    @Test
+    @DisplayName("Should calculate exact 50% match when no preferred skills exist and 1 of 2 required matched")
+    void analyzeJobDescription_withoutPreferredSkills() {
+        User user = new User("Alice", "alice@test.com", "hash");
+        List<CareerSkill> skills = List.of(
+                new CareerSkill(user, "Java", CareerSkillCategory.PROGRAMMING_LANGUAGES, null, null, null)
+        );
+        when(skillRepo.findByUserOrderByCategoryAscSkillNameAsc(user)).thenReturn(skills);
+
+        String jdText = "Job Description: Requires Java and Docker. No nice-to-haves.";
+        when(extractionService.extractSkills(any())).thenReturn(List.of("Java", "Docker"));
+        when(extractionService.toJson(any())).thenReturn("[]");
+        when(jobRepo.save(any(JobDescriptionAnalysis.class))).thenAnswer(i -> i.getArgument(0));
+
+        JobDescriptionAnalysisRequest req = new JobDescriptionAnalysisRequest(
+                "Backend Engineer", "Tech Co", jdText, null
+        );
+
+        JobDescriptionAnalysisResponse response = jobDescriptionService.analyzeJobDescription(user, req);
+
+        assertNotNull(response);
+        assertEquals(50.0, response.matchPercentage());
+    }
+
+    @Test
+    @DisplayName("Should return 0% match when no skills are detected in job description")
+    void analyzeJobDescription_emptySkillsReturnsZero() {
+        User user = new User("Alice", "alice@test.com", "hash");
+        when(skillRepo.findByUserOrderByCategoryAscSkillNameAsc(user)).thenReturn(List.of());
+
+        String jdText = "General administrative role with no specific technical skill requirements mentioned.";
+        when(extractionService.extractSkills(any())).thenReturn(List.of());
+        when(extractionService.toJson(any())).thenReturn("[]");
+        when(jobRepo.save(any(JobDescriptionAnalysis.class))).thenAnswer(i -> i.getArgument(0));
+
+        JobDescriptionAnalysisRequest req = new JobDescriptionAnalysisRequest(
+                "Admin Specialist", "Tech Co", jdText, null
+        );
+
+        JobDescriptionAnalysisResponse response = jobDescriptionService.analyzeJobDescription(user, req);
+
+        assertNotNull(response);
+        assertEquals(0.0, response.matchPercentage());
+    }
 }
 
