@@ -182,6 +182,28 @@ public class DSAProblemService {
     }
 
     @Transactional
+    public DSAProblemResponse updateProblemStatus(User user, Long problemId, DSAStatus status) {
+        if (status == null) {
+            throw new InvalidPayloadException("Status cannot be null.");
+        }
+        DSAProblem problem = getProblemEntity(user, problemId);
+        if (problem.getStatus() != DSAStatus.SOLVED && status == DSAStatus.SOLVED) {
+            problem.setSolvedAt(Instant.now());
+        } else if (status != DSAStatus.SOLVED) {
+            problem.setSolvedAt(null);
+        }
+        problem.setStatus(status);
+
+        DSAProblem updated = problemRepository.save(problem);
+        long totalAttempts = attemptRepository.countByProblem(updated);
+        long successAttempts = attemptRepository.countByProblemAndOutcome(updated,
+                com.aischolartwin.entity.DSAAttemptOutcome.SUCCESS);
+        double successRate = totalAttempts > 0 ? ((double) successAttempts / totalAttempts) * 100.0 : 0.0;
+
+        return DSAProblemResponse.fromEntity(updated, (int) totalAttempts, successRate);
+    }
+
+    @Transactional
     public void deleteProblem(User user, Long problemId) {
         DSAProblem problem = getProblemEntity(user, problemId);
         revisionRepository.deleteByProblem(problem);

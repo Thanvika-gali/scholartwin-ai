@@ -2,6 +2,7 @@ import React from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import ThemeToggle from './ThemeToggle';
+import { resolveUrl } from '../services/api';
 
 export default function Navbar() {
   const { user, isAuthenticated, logout } = useAuth();
@@ -84,8 +85,16 @@ export default function Navbar() {
                     : 'bg-bg-surface-elevated hover:bg-bg-surface-hover text-text-primary border-border-default'
                 }`}
               >
-                <div className="w-5 h-5 rounded-full bg-brand-teal text-white text-[10px] font-bold flex items-center justify-center">
-                  {user?.fullName?.charAt(0)?.toUpperCase() || 'U'}
+                <div className="w-6 h-6 rounded-full bg-brand-teal text-white text-[10px] font-bold flex items-center justify-center overflow-hidden shrink-0">
+                  {user?.avatarUrl ? (
+                    <img
+                      src={resolveUrl(user.avatarUrl)}
+                      alt={user.fullName || 'User'}
+                      className="w-full h-full object-cover"
+                    />
+                  ) : (
+                    user?.fullName?.charAt(0)?.toUpperCase() || 'U'
+                  )}
                 </div>
                 <span className="max-w-[110px] truncate">{user?.fullName || 'Profile'}</span>
               </Link>

@@ -221,8 +221,27 @@ public class DSAAnalyticsService {
         return items;
     }
 
+    private List<LocalDate> getCombinedActiveDates(User user) {
+        Set<LocalDate> dateSet = new TreeSet<>(Comparator.reverseOrder());
+        List<LocalDate> attemptDates = attemptRepository.findDistinctAttemptDatesByUser(user);
+        if (attemptDates != null) {
+            dateSet.addAll(attemptDates);
+        }
+        List<DSARevision> completedRevisions = revisionRepository.findByUserAndStatusOrderByScheduledDateAsc(user, DSARevisionStatus.COMPLETED);
+        if (completedRevisions != null) {
+            for (DSARevision rev : completedRevisions) {
+                if (rev.getCompletedAt() != null) {
+                    dateSet.add(rev.getCompletedAt().atZone(java.time.ZoneId.systemDefault()).toLocalDate());
+                } else if (rev.getScheduledDate() != null) {
+                    dateSet.add(rev.getScheduledDate());
+                }
+            }
+        }
+        return new ArrayList<>(dateSet);
+    }
+
     private int calculateCurrentStreak(User user) {
-        List<LocalDate> dates = attemptRepository.findDistinctAttemptDatesByUser(user);
+        List<LocalDate> dates = getCombinedActiveDates(user);
         if (dates.isEmpty()) {
             return 0;
         }
@@ -250,7 +269,7 @@ public class DSAAnalyticsService {
     }
 
     private int calculateLongestStreak(User user) {
-        List<LocalDate> dates = attemptRepository.findDistinctAttemptDatesByUser(user);
+        List<LocalDate> dates = getCombinedActiveDates(user);
         if (dates.isEmpty()) {
             return 0;
         }

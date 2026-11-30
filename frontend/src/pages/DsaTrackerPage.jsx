@@ -22,6 +22,7 @@ import {
   scheduleDsaRevision,
   updateDsaRevision,
   deleteDsaRevision,
+  updateDsaProblemStatus,
   fetchDsaDifficultyAnalytics,
   fetchDsaActivityTimeline,
 } from '../services/api';
@@ -33,14 +34,15 @@ import {
 
 export default function DsaTrackerPage() {
   const [searchParams, setSearchParams] = useSearchParams();
-  const rawTab = searchParams.get('tab') || 'problems';
-  // Map legacy tabs
+  const rawTab = searchParams.get('tab') || 'dashboard';
+  // Map and preserve all 5 functional tabs
   const resolveTab = (tab) => {
-    if (tab === 'dashboard') return 'analytics';
-    if (tab === 'topics') return 'problems';
+    if (tab === 'problems') return 'problems';
+    if (tab === 'topics') return 'topics';
     if (tab === 'revisions') return 'revisions';
     if (tab === 'analytics') return 'analytics';
-    return 'problems';
+    if (tab === 'dashboard') return 'dashboard';
+    return 'dashboard';
   };
   const currentTab = resolveTab(rawTab);
 
@@ -62,6 +64,8 @@ export default function DsaTrackerPage() {
     platform: '',
     status: '',
     revisionRequired: '',
+    sortBy: 'updatedAt',
+    sortDirection: 'desc',
     page: 0,
     size: 15,
   });
@@ -69,6 +73,7 @@ export default function DsaTrackerPage() {
   // Topics State
   const [topics, setTopics] = useState([]);
   const [loadingTopics, setLoadingTopics] = useState(false);
+  const [topicSearch, setTopicSearch] = useState('');
   const [selectedTopic, setSelectedTopic] = useState(null);
   const [topicProblems, setTopicProblems] = useState([]);
   const [loadingTopicProblems, setLoadingTopicProblems] = useState(false);
@@ -355,15 +360,55 @@ export default function DsaTrackerPage() {
     );
   };
 
-  // Render Status Pill
-  const renderStatusBadge = (status) => {
-    const map = {
-      NOT_STARTED: 'bg-bg-surface-elevated text-text-muted border-border-default',
-      ATTEMPTED: 'bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/30',
-      SOLVED: 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/30',
-    };
+  // Fast 1-Click Status Update
+  const handleQuickStatusChange = async (problemId, newStatus) => {
+    try {
+      const updated = await updateDsaProblemStatus(problemId, newStatus);
+      setProblemsPage((prev) => ({
+        ...prev,
+        content: prev.content.map((p) =>
+          p.id === problemId
+            ? { ...p, status: updated.status, solvedAt: updated.solvedAt }
+            : p
+        ),
+      }));
+      showFeedback(`Problem status updated to ${newStatus.replace('_', ' ')}`);
+      loadDashboard();
+      if (selectedTopic) handleSelectTopic(selectedTopic);
+    } catch (err) {
+      alert(err.message || 'Failed to update problem status');
+    }
+  };
+
+  // Render Status Pill / Interactive Selector
+  const renderStatusBadge = (status, problemId = null) => {
+    const isSolved = status === 'SOLVED';
+    const isAttempted = status === 'ATTEMPTED';
+
+    const colorClasses = isSolved
+      ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/30'
+      : isAttempted
+      ? 'bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/30'
+      : 'bg-bg-surface-elevated text-text-muted border-border-default';
+
+    if (problemId) {
+      return (
+        <select
+          value={status || 'NOT_STARTED'}
+          onChange={(e) => handleQuickStatusChange(problemId, e.target.value)}
+          onClick={(e) => e.stopPropagation()}
+          className={`text-[11px] font-semibold px-2 py-0.5 rounded-md border cursor-pointer focus:outline-none focus:ring-1 focus:ring-brand-teal transition-all ${colorClasses}`}
+          title="Click to change status"
+        >
+          <option value="NOT_STARTED" className="bg-bg-surface text-text-primary">Not Started</option>
+          <option value="ATTEMPTED" className="bg-bg-surface text-text-primary">Attempted</option>
+          <option value="SOLVED" className="bg-bg-surface text-text-primary">Solved</option>
+        </select>
+      );
+    }
+
     return (
-      <span className={`text-[11px] font-semibold px-2 py-0.5 rounded-md border ${map[status] || ''}`}>
+      <span className={`text-[11px] font-semibold px-2 py-0.5 rounded-md border ${colorClasses}`}>
         {status?.replace('_', ' ')}
       </span>
     );
@@ -436,7 +481,9 @@ export default function DsaTrackerPage() {
       {/* Navigation Tabs */}
       <div className="flex border-b border-border-default gap-2 overflow-x-auto pb-px">
         {[
-          { id: 'problems', label: 'Problems by Topic' },
+          { id: 'dashboard', label: 'Overview & Streaks' },
+          { id: 'problems', label: 'All Problems' },
+          { id: 'topics', label: 'Topic Mastery' },
           {
             id: 'revisions',
             label: 'Revision Queue',
@@ -760,8 +807,8 @@ export default function DsaTrackerPage() {
           {/* Filter Bar */}
           <Card>
             <CardContent className="p-4 space-y-3">
-              {/* Search + Topic + Platform + Difficulty */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+              {/* Search + Topic + Difficulty + Status + Sort */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
                 {/* Search */}
                 <div className="relative">
                   <input
@@ -836,6 +883,25 @@ export default function DsaTrackerPage() {
                     ))}
                   </select>
                 </div>
+
+                {/* Sort Order */}
+                <div>
+                  <select
+                    value={`${problemFilters.sortBy || 'updatedAt'},${problemFilters.sortDirection || 'desc'}`}
+                    onChange={(e) => {
+                      const [sortBy, sortDirection] = e.target.value.split(',');
+                      setProblemFilters({ ...problemFilters, sortBy, sortDirection, page: 0 });
+                    }}
+                    className="w-full bg-bg-surface-elevated border border-border-default rounded-xl px-3 py-2 text-xs text-text-primary focus:outline-none focus:ring-1 focus:ring-brand-teal"
+                  >
+                    <option value="updatedAt,desc">Recently Updated</option>
+                    <option value="createdAt,desc">Recently Added</option>
+                    <option value="title,asc">Title (A-Z)</option>
+                    <option value="title,desc">Title (Z-A)</option>
+                    <option value="difficulty,asc">Difficulty (Easy first)</option>
+                    <option value="difficulty,desc">Difficulty (Hard first)</option>
+                  </select>
+                </div>
               </div>
 
               <div className="flex items-center justify-between pt-2 border-t border-border-subtle text-xs text-text-muted">
@@ -903,7 +969,7 @@ export default function DsaTrackerPage() {
                       problemsPage.content.map((p) => (
                         <tr key={p.id} className="hover:bg-bg-surface-hover transition-colors">
                           <td className="py-3.5 px-4 whitespace-nowrap">
-                            {renderStatusBadge(p.status)}
+                            {renderStatusBadge(p.status, p.id)}
                           </td>
                           <td className="py-3.5 px-4 font-semibold text-text-primary">
                             <button
@@ -998,7 +1064,7 @@ export default function DsaTrackerPage() {
                   </div>
 
                   <div className="flex items-center gap-2 flex-wrap text-[11px]">
-                    {renderStatusBadge(p.status)}
+                    {renderStatusBadge(p.status, p.id)}
                     <span className="px-2 py-0.5 rounded-md bg-bg-surface-elevated text-text-secondary border border-border-subtle font-medium">
                       {p.primaryTopic}
                     </span>
@@ -1068,6 +1134,34 @@ export default function DsaTrackerPage() {
          ========================================================================= */}
       {currentTab === 'topics' && (
         <div className="space-y-6">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 bg-bg-surface p-4 rounded-2xl border border-border-default">
+            <div>
+              <h3 className="text-sm sm:text-base font-bold text-text-primary">
+                20 Canonical CS Topics
+              </h3>
+              <p className="text-xs text-text-muted mt-0.5">
+                Track your progress, solve count, and mastery percentages across core data structures and algorithms.
+              </p>
+            </div>
+            <div className="relative w-full sm:w-64">
+              <input
+                type="text"
+                placeholder="Filter topics..."
+                value={topicSearch}
+                onChange={(e) => setTopicSearch(e.target.value)}
+                className="w-full bg-bg-surface-elevated border border-border-default rounded-xl pl-9 pr-3 py-1.5 text-xs text-text-primary focus:outline-none focus:ring-1 focus:ring-brand-teal"
+              />
+              <svg
+                className="w-4 h-4 text-text-muted absolute left-3 top-2"
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke="currentColor"
+              >
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+              </svg>
+            </div>
+          </div>
+
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
             {loadingTopics ? (
               <div className="col-span-full py-12 text-center text-text-muted text-xs">
@@ -1078,7 +1172,9 @@ export default function DsaTrackerPage() {
                 No topics loaded yet.
               </div>
             ) : (
-              topics.map((t) => {
+              topics
+                .filter((t) => !topicSearch || t.topicName.toLowerCase().includes(topicSearch.toLowerCase()))
+                .map((t) => {
                 const completion = t.completionPercentage || 0;
                 const isSelected = selectedTopic === t.topicName;
                 return (
@@ -1165,7 +1261,7 @@ export default function DsaTrackerPage() {
                             {p.title}
                           </button>
                           <div className="flex items-center gap-2 mt-1">
-                            {renderStatusBadge(p.status)}
+                            {renderStatusBadge(p.status, p.id)}
                             {renderDifficultyBadge(p.difficulty)}
                             <span className="text-[11px] text-text-muted">{p.platform}</span>
                           </div>
@@ -1411,6 +1507,14 @@ export default function DsaTrackerPage() {
           setIsAddEditOpen(true);
         }}
         onDelete={handleDeleteProblem}
+        onStatusChange={async (problemId, status) => {
+          await handleQuickStatusChange(problemId, status);
+          if (activeProblemDetail?.problem?.id === problemId) {
+            setActiveProblemDetail((prev) =>
+              prev ? { ...prev, problem: { ...prev.problem, status } } : null
+            );
+          }
+        }}
         onLogAttempt={(problem) => {
           setTargetProblemForAttempt(problem);
           setIsAttemptOpen(true);

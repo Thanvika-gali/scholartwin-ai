@@ -337,4 +337,44 @@ class DSAControllerIntegrationTest {
                                 .content(objectMapper.writeValueAsString(invalidReq)))
                                 .andExpect(status().isBadRequest());
         }
+
+        @Test
+        @DisplayName("PATCH /api/dsa/problems/{id}/status updates status and solvedAt correctly with user isolation")
+        void patchProblemStatus_updatesStatusAndEnforcesIsolation() throws Exception {
+                DSAProblem problem = new DSAProblem(userA, "Quick Status Test", null, "LeetCode", DSADifficulty.MEDIUM, "Dynamic Programming");
+                problem.setStatus(DSAStatus.NOT_STARTED);
+                problem = problemRepository.saveAndFlush(problem);
+
+                // User B cannot change User A's status
+                mockMvc.perform(patch("/api/dsa/problems/" + problem.getId() + "/status")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenB)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"status\":\"SOLVED\"}"))
+                                .andExpect(status().isNotFound());
+
+                // User A changes status to SOLVED
+                mockMvc.perform(patch("/api/dsa/problems/" + problem.getId() + "/status")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenA)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"status\":\"SOLVED\"}"))
+                                .andExpect(status().isOk())
+                                .andExpect(jsonPath("$.status").value("SOLVED"))
+                                .andExpect(jsonPath("$.solvedAt").isNotEmpty());
+
+                // User A changes status to ATTEMPTED -> solvedAt reset
+                mockMvc.perform(patch("/api/dsa/problems/" + problem.getId() + "/status")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenA)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"status\":\"ATTEMPTED\"}"))
+                                .andExpect(status().isOk())
+                                .andExpect(jsonPath("$.status").value("ATTEMPTED"))
+                                .andExpect(jsonPath("$.solvedAt").doesNotExist());
+
+                // Invalid status returns 400
+                mockMvc.perform(patch("/api/dsa/problems/" + problem.getId() + "/status")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenA)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"status\":\"INVALID_STATUS\"}"))
+                                .andExpect(status().isBadRequest());
+        }
 }

@@ -2,6 +2,7 @@ import React from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import ThemeToggle from './ThemeToggle';
+import { resolveUrl } from '../services/api';
 
 export default function Sidebar({ isOpen, onClose }) {
   const { user, logout } = useAuth();
@@ -199,8 +200,16 @@ export default function Sidebar({ isOpen, onClose }) {
       {/* User Footer Card */}
       <div className="p-3.5 border-t border-border-subtle bg-bg-surface-elevated/40 shrink-0">
         <div className="flex items-center gap-2.5 mb-2.5 min-w-0">
-          <div className="w-8 h-8 rounded-xl bg-brand-navy border border-brand-teal/40 flex items-center justify-center text-brand-gold font-bold text-xs shrink-0 shadow-xs">
-            {user?.fullName?.charAt(0)?.toUpperCase() || 'U'}
+          <div className="w-8 h-8 rounded-xl bg-brand-navy border border-brand-teal/40 flex items-center justify-center text-brand-gold font-bold text-xs shrink-0 shadow-xs overflow-hidden">
+            {user?.avatarUrl ? (
+              <img
+                src={resolveUrl(user.avatarUrl)}
+                alt={user.fullName || 'User'}
+                className="w-full h-full object-cover"
+              />
+            ) : (
+              user?.fullName?.charAt(0)?.toUpperCase() || 'U'
+            )}
           </div>
           <div className="min-w-0 flex-1">
             <p className="text-xs font-semibold text-text-primary truncate">{user?.fullName || 'Student'}</p>

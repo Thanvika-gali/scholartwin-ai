@@ -3,12 +3,18 @@ package com.aischolartwin.controller;
 import com.aischolartwin.dto.*;
 import com.aischolartwin.service.UserService;
 import jakarta.validation.Valid;
+import org.springframework.core.io.Resource;
+import org.springframework.http.CacheControl;
+import org.springframework.http.MediaType;
+import org.springframework.http.MediaTypeFactory;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
 
 /**
  * Controller managing authenticated user profile and settings operations.
@@ -55,6 +61,44 @@ public class UserController {
     ) {
         UserResponse response = userService.updateFullProfile(userDetails.getUsername(), request);
         return ResponseEntity.ok(response);
+    }
+
+    /**
+     * Uploads an avatar image for the authenticated user.
+     */
+    @PostMapping(value = "/me/avatar", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<UserResponse> uploadAvatar(
+        @AuthenticationPrincipal UserDetails userDetails,
+        @RequestParam("file") MultipartFile file
+    ) {
+        UserResponse response = userService.uploadAvatar(userDetails.getUsername(), file);
+        return ResponseEntity.ok(response);
+    }
+
+    /**
+     * Removes the avatar image of the authenticated user.
+     */
+    @DeleteMapping("/me/avatar")
+    public ResponseEntity<UserResponse> deleteAvatar(
+        @AuthenticationPrincipal UserDetails userDetails
+    ) {
+        UserResponse response = userService.deleteAvatar(userDetails.getUsername());
+        return ResponseEntity.ok(response);
+    }
+
+    /**
+     * Publicly serves avatar images with cache-control headers.
+     */
+    @GetMapping("/avatar/{filename}")
+    public ResponseEntity<Resource> getAvatar(@PathVariable String filename) {
+        Resource resource = userService.loadAvatarResource(filename);
+        MediaType mediaType = MediaTypeFactory.getMediaType(resource)
+                .orElse(MediaType.IMAGE_JPEG);
+
+        return ResponseEntity.ok()
+                .contentType(mediaType)
+                .cacheControl(CacheControl.maxAge(30, TimeUnit.DAYS))
+                .body(resource);
     }
 
     /**

@@ -4,6 +4,7 @@ import Sidebar from './Sidebar';
 import ThemeToggle from './ThemeToggle';
 import { useAuth } from '../hooks/useAuth';
 import Badge from './ui/Badge';
+import { resolveUrl } from '../services/api';
 
 export default function AppLayout({ children }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -143,8 +144,16 @@ export default function AppLayout({ children }) {
               className="flex items-center gap-2 pl-1.5 pr-3 py-1.5 rounded-xl bg-bg-surface-elevated hover:bg-bg-surface-hover border border-border-default transition-all text-xs font-medium text-text-primary group shadow-xs"
               title="Student Profile & Preferences"
             >
-              <div className="w-7 h-7 rounded-lg bg-brand-navy border border-brand-teal/40 text-brand-gold text-xs font-bold flex items-center justify-center shrink-0">
-                {user?.fullName?.charAt(0)?.toUpperCase() || 'U'}
+              <div className="w-7 h-7 rounded-lg bg-brand-navy border border-brand-teal/40 text-brand-gold text-xs font-bold flex items-center justify-center shrink-0 overflow-hidden">
+                {user?.avatarUrl ? (
+                  <img
+                    src={resolveUrl(user.avatarUrl)}
+                    alt={user.fullName || 'User'}
+                    className="w-full h-full object-cover"
+                  />
+                ) : (
+                  user?.fullName?.charAt(0)?.toUpperCase() || 'U'
+                )}
               </div>
               <div className="hidden sm:flex flex-col text-left leading-tight min-w-0">
                 <span className="font-semibold text-text-primary max-w-[120px] truncate">

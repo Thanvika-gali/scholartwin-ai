@@ -216,6 +216,48 @@ export async function deleteAccountApi() {
 }
 
 /**
+ * Upload User Avatar Photo (JPEG, PNG, WEBP, GIF, max 5MB)
+ */
+export async function uploadAvatarApi(file) {
+  const token = getStoredToken();
+  const formData = new FormData();
+  formData.append('file', file);
+
+  const headers = {};
+  if (token) {
+    headers['Authorization'] = `Bearer ${token}`;
+  }
+
+  const response = await fetch(resolveUrl('/api/users/me/avatar'), {
+    method: 'POST',
+    headers,
+    body: formData,
+  });
+
+  const contentType = response.headers.get('content-type');
+  const isJson = contentType && contentType.includes('application/json');
+  const data = isJson ? await response.json() : await response.text();
+
+  if (!response.ok) {
+    const errorMessage = (data && data.message) || (data && data.error) || `Upload failed with status ${response.status}`;
+    const error = new Error(errorMessage);
+    error.status = response.status;
+    throw error;
+  }
+
+  return data;
+}
+
+/**
+ * Remove User Avatar Photo
+ */
+export async function deleteAvatarApi() {
+  return await request('/api/users/me/avatar', {
+    method: 'DELETE',
+  });
+}
+
+/**
  * Logout API
  */
 export async function logoutApi() {
@@ -519,7 +561,9 @@ export async function fetchDsaProblems({
   revisionRequired = null,
   page = 0,
   size = 15,
-  sort = 'createdAt,desc',
+  sortBy = 'updatedAt',
+  sortDirection = 'desc',
+  sort = '',
 } = {}) {
   const params = new URLSearchParams();
   if (search) params.append('search', search);
@@ -532,7 +576,14 @@ export async function fetchDsaProblems({
   }
   params.append('page', page);
   params.append('size', size);
-  if (sort) params.append('sort', sort);
+  if (sortBy) params.append('sortBy', sortBy);
+  if (sortDirection) params.append('sortDirection', sortDirection);
+  if (sort) {
+    params.append('sort', sort);
+    const parts = sort.split(',');
+    if (parts[0]) params.set('sortBy', parts[0]);
+    if (parts[1]) params.set('sortDirection', parts[1]);
+  }
 
   return await request(`/api/dsa/problems?${params.toString()}`, { method: 'GET' });
 }
@@ -561,6 +612,16 @@ export async function updateDsaProblem(id, data) {
   return await request(`/api/dsa/problems/${id}`, {
     method: 'PUT',
     body: JSON.stringify(data),
+  });
+}
+
+/**
+ * Quick Update DSA Problem Status (NOT_STARTED, ATTEMPTED, SOLVED)
+ */
+export async function updateDsaProblemStatus(id, status) {
+  return await request(`/api/dsa/problems/${id}/status`, {
+    method: 'PATCH',
+    body: JSON.stringify({ status }),
   });
 }
 

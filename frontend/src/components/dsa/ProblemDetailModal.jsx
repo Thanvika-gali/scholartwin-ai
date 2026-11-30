@@ -9,6 +9,7 @@ export default function ProblemDetailModal({
   isLoading = false,
   onEdit,
   onDelete,
+  onStatusChange,
   onLogAttempt,
   onScheduleRevision,
   onCompleteRevision,
@@ -93,13 +94,28 @@ export default function ProblemDetailModal({
               >
                 {problem.difficulty}
               </span>
-              <span
-                className={`text-xs px-2.5 py-0.5 rounded-full font-semibold border ${
-                  statusColors[problem.status] || ''
-                }`}
-              >
-                {problem.status.replace('_', ' ')}
-              </span>
+              {onStatusChange ? (
+                <select
+                  value={problem.status || 'NOT_STARTED'}
+                  onChange={(e) => onStatusChange(problem.id, e.target.value)}
+                  className={`text-xs px-2.5 py-0.5 rounded-full font-semibold border cursor-pointer focus:outline-none focus:ring-1 focus:ring-brand-teal ${
+                    statusColors[problem.status] || ''
+                  }`}
+                  title="Change problem status"
+                >
+                  <option value="NOT_STARTED" className="bg-bg-surface text-text-primary">Not Started</option>
+                  <option value="ATTEMPTED" className="bg-bg-surface text-text-primary">Attempted</option>
+                  <option value="SOLVED" className="bg-bg-surface text-text-primary">Solved</option>
+                </select>
+              ) : (
+                <span
+                  className={`text-xs px-2.5 py-0.5 rounded-full font-semibold border ${
+                    statusColors[problem.status] || ''
+                  }`}
+                >
+                  {problem.status.replace('_', ' ')}
+                </span>
+              )}
               {problem.revisionRequired && (
                 <span className="text-xs px-2.5 py-0.5 rounded-full font-semibold border bg-brand-gold/15 text-amber-800 dark:text-brand-gold-light border-brand-gold/30">
                   Revision Queued

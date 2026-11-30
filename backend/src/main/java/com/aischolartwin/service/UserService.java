@@ -10,9 +10,11 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.io.Resource;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.time.Instant;
 import java.util.*;
@@ -195,6 +197,88 @@ public class UserService {
     }
 
     /**
+     * Uploads and updates the user's avatar image.
+     * Validates image format (JPEG, PNG, WEBP, GIF) and 5MB size limit.
+     */
+    @Transactional
+    public UserResponse uploadAvatar(String email, MultipartFile file) {
+        if (file == null || file.isEmpty()) {
+            throw new InvalidPayloadException("Avatar file cannot be empty.");
+        }
+
+        // Limit size to 5MB
+        long maxSizeBytes = 5L * 1024 * 1024;
+        if (file.getSize() > maxSizeBytes) {
+            throw new InvalidPayloadException("Avatar image file size must not exceed 5MB.");
+        }
+
+        // Validate content type
+        String contentType = file.getContentType();
+        if (contentType == null || (!contentType.equalsIgnoreCase("image/jpeg")
+                && !contentType.equalsIgnoreCase("image/png")
+                && !contentType.equalsIgnoreCase("image/webp")
+                && !contentType.equalsIgnoreCase("image/gif"))) {
+            throw new InvalidPayloadException("Invalid image format. Allowed formats: JPEG, PNG, WEBP, GIF.");
+        }
+
+        String extension = switch (contentType.toLowerCase()) {
+            case "image/png" -> "png";
+            case "image/webp" -> "webp";
+            case "image/gif" -> "gif";
+            default -> "jpg";
+        };
+
+        User user = getByEmail(email);
+
+        // Remove old avatar file if stored locally
+        if (user.getAvatarUrl() != null && user.getAvatarUrl().startsWith("/api/users/avatar/")) {
+            String oldFilename = user.getAvatarUrl().substring("/api/users/avatar/".length());
+            try {
+                storageService.delete(oldFilename);
+            } catch (Exception e) {
+                log.warn("Could not delete old avatar file {}: {}", oldFilename, e.getMessage());
+            }
+        }
+
+        String storedFilename = storageService.store(file, extension);
+        user.setAvatarUrl("/api/users/avatar/" + storedFilename);
+
+        User saved = userRepository.save(user);
+        log.info("Updated avatar for user {} to {}", email, user.getAvatarUrl());
+        return UserResponse.fromEntity(saved);
+    }
+
+    /**
+     * Removes the user's avatar image and deletes the physical file.
+     */
+    @Transactional
+    public UserResponse deleteAvatar(String email) {
+        User user = getByEmail(email);
+
+        if (user.getAvatarUrl() != null && user.getAvatarUrl().startsWith("/api/users/avatar/")) {
+            String oldFilename = user.getAvatarUrl().substring("/api/users/avatar/".length());
+            try {
+                storageService.delete(oldFilename);
+            } catch (Exception e) {
+                log.warn("Could not delete avatar file {}: {}", oldFilename, e.getMessage());
+            }
+        }
+
+        user.setAvatarUrl(null);
+        User saved = userRepository.save(user);
+        log.info("Removed avatar for user {}", email);
+        return UserResponse.fromEntity(saved);
+    }
+
+    /**
+     * Loads avatar resource for streaming/serving.
+     */
+    @Transactional(readOnly = true)
+    public Resource loadAvatarResource(String filename) {
+        return storageService.loadAsResource(filename);
+    }
+
+    /**
      * Changes user password verifying the current password first.
      */
     @Transactional
@@ -308,7 +392,15 @@ public class UserService {
         // 5. Delete Knowledge Hub
         knowledgeItemRepository.deleteAll(knowledgeItemRepository.findByUserOrderByUpdatedAtDesc(user));
 
-        // 6. Delete User Entity
+        // 6. Delete Avatar if stored locally
+        if (user.getAvatarUrl() != null && user.getAvatarUrl().startsWith("/api/users/avatar/")) {
+            String oldFilename = user.getAvatarUrl().substring("/api/users/avatar/".length());
+            try {
+                storageService.delete(oldFilename);
+            } catch (Exception ignored) {}
+        }
+
+        // 7. Delete User Entity
         userRepository.delete(user);
         log.info("User account {} and all associated entities successfully deleted.", email);
     }

@@ -12,12 +12,14 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.transaction.annotation.Transactional;
 
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.hamcrest.Matchers.startsWith;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @SpringBootTest
@@ -99,6 +101,56 @@ class UserControllerIntegrationTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.status").value(400))
                 .andExpect(jsonPath("$.validationErrors.fullName").exists());
+    }
+
+    @Test
+    @DisplayName("Avatar upload, public retrieval, and deletion flow")
+    void avatarLifecycle_succeeds() throws Exception {
+        User user = new User("Alan Turing", "turing@bletchley.ac.uk", passwordEncoder.encode("Enigma1940!"), Role.USER);
+        user = userRepository.saveAndFlush(user);
+        String token = jwtService.generateToken(user);
+
+        // 1. Upload valid PNG image
+        MockMultipartFile avatarFile = new MockMultipartFile(
+                "file",
+                "avatar.png",
+                "image/png",
+                new byte[]{(byte) 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A}
+        );
+
+        MvcResult uploadResult = mockMvc.perform(multipart("/api/users/me/avatar")
+                .file(avatarFile)
+                .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.avatarUrl", startsWith("/api/users/avatar/")))
+                .andReturn();
+
+        String responseBody = uploadResult.getResponse().getContentAsString();
+        String avatarUrl = objectMapper.readTree(responseBody).get("avatarUrl").asText();
+
+        // 2. Publicly fetch the avatar image without authorization header
+        mockMvc.perform(get(avatarUrl))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Content-Type", startsWith("image/png")));
+
+        // 3. Delete avatar
+        mockMvc.perform(delete("/api/users/me/avatar")
+                .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.avatarUrl").doesNotExist());
+
+        // 4. Uploading invalid non-image content returns 400
+        MockMultipartFile badFile = new MockMultipartFile(
+                "file",
+                "malicious.exe",
+                "application/octet-stream",
+                "bad bytes".getBytes()
+        );
+
+        mockMvc.perform(multipart("/api/users/me/avatar")
+                .file(badFile)
+                .header("Authorization", "Bearer " + token))
+                .andExpect(status().isBadRequest());
     }
 }
 
