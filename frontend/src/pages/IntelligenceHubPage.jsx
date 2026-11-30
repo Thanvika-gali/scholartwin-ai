@@ -154,7 +154,7 @@ export default function IntelligenceHubPage() {
     if (tabParam && tabParam !== activeTab) {
       setActiveTab(tabParam);
     }
-  }, [searchParams]);
+  }, [searchParams, activeTab]);
 
   // ==========================================
   // MEMORY ACTIONS
@@ -471,7 +471,7 @@ export default function IntelligenceHubPage() {
           <div className="space-y-1">
             <div className="flex items-center gap-2">
               <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-primary-500/10 text-primary-400 border border-primary-500/30 uppercase tracking-wider font-mono">
-                Milestone 9 Intelligence Engine
+                Academic Intelligence Engine
               </span>
               <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
                 Gemini 2.5 Grounded

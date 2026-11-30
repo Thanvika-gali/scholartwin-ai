@@ -6,9 +6,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-import java.util.Date;
-import java.util.HashMap;
-
 import static org.junit.jupiter.api.Assertions.*;
 
 class JwtServiceTest {
@@ -84,4 +81,3 @@ class JwtServiceTest {
         assertFalse(jwtService.isTokenValid(tampered, "shannon@bell-labs.com"));
     }
 }
-

@@ -7,7 +7,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.*;
-import java.util.stream.Collectors;
 
 @Service
 public class CareerDashboardService {
@@ -22,13 +21,13 @@ public class CareerDashboardService {
     private final DSAProblemRepository dsaProblemRepository;
 
     public CareerDashboardService(ResumeRepository resumeRepository,
-                                  ResumeAnalysisRepository resumeAnalysisRepository,
-                                  CareerSkillRepository careerSkillRepository,
-                                  JobDescriptionAnalysisRepository jobDescriptionAnalysisRepository,
-                                  CareerActionRepository careerActionRepository,
-                                  RoleReadinessService roleReadinessService,
-                                  JobDescriptionService jobDescriptionService,
-                                  DSAProblemRepository dsaProblemRepository) {
+            ResumeAnalysisRepository resumeAnalysisRepository,
+            CareerSkillRepository careerSkillRepository,
+            JobDescriptionAnalysisRepository jobDescriptionAnalysisRepository,
+            CareerActionRepository careerActionRepository,
+            RoleReadinessService roleReadinessService,
+            JobDescriptionService jobDescriptionService,
+            DSAProblemRepository dsaProblemRepository) {
         this.resumeRepository = resumeRepository;
         this.resumeAnalysisRepository = resumeAnalysisRepository;
         this.careerSkillRepository = careerSkillRepository;
@@ -108,29 +107,38 @@ public class CareerDashboardService {
         List<String> insights = new ArrayList<>();
 
         if (totalResumes == 0) {
-            insights.add("Upload your PDF or DOCX resume to unlock automated rubric analysis and role-readiness benchmarks.");
+            insights.add(
+                    "Upload your PDF or DOCX resume to unlock automated rubric analysis and role-readiness benchmarks.");
         } else if (latestScore != null && latestScore < 70) {
-            insights.add(String.format("Your primary resume scored %d/100. Review the dimension breakdown to identify high-leverage bullet improvements.", latestScore));
+            insights.add(String.format(
+                    "Your primary resume scored %d/100. Review the dimension breakdown to identify high-leverage bullet improvements.",
+                    latestScore));
         } else if (latestScore != null && latestScore >= 80) {
-            insights.add(String.format("Great progress! Your resume scored %d/100 with solid technical breadth.", latestScore));
+            insights.add(String.format("Great progress! Your resume scored %d/100 with solid technical breadth.",
+                    latestScore));
         }
 
         if (scoreDiff != null && scoreDiff > 0) {
-            insights.add(String.format("Your latest resume iteration improved by +%d points over the prior version.", scoreDiff));
+            insights.add(String.format("Your latest resume iteration improved by +%d points over the prior version.",
+                    scoreDiff));
         }
 
         if (!targetRole.missingRequiredSkills().isEmpty()) {
-            insights.add(String.format("Software Engineer gap alert: Prioritize verifying '%s' to boost your role readiness from %.1f%%.",
+            insights.add(String.format(
+                    "Software Engineer gap alert: Prioritize verifying '%s' to boost your role readiness from %.1f%%.",
                     targetRole.missingRequiredSkills().get(0), targetRole.readinessPercentage()));
         }
 
         long solvedDsa = dsaProblemRepository.countByUserAndStatus(user, DSAStatus.SOLVED);
         if (solvedDsa > 0) {
-            insights.add(String.format("Verified %d solved coding problems in your DSA Tracker, backing your technical profile with practical algorithmic evidence.", solvedDsa));
+            insights.add(String.format(
+                    "Verified %d solved coding problems in your DSA Tracker, backing your technical profile with practical algorithmic evidence.",
+                    solvedDsa));
         }
 
         if (urgentActions.stream().anyMatch(CareerActionResponse::isOverdue)) {
-            insights.add("You have overdue career action items. Check your action plan to stay on target for upcoming applications.");
+            insights.add(
+                    "You have overdue career action items. Check your action plan to stay on target for upcoming applications.");
         }
 
         return new CareerDashboardSummaryResponse(
@@ -148,8 +156,6 @@ public class CareerDashboardService {
                 pendingActionsCount,
                 completedActionsCount,
                 urgentActions,
-                insights
-        );
+                insights);
     }
 }
-

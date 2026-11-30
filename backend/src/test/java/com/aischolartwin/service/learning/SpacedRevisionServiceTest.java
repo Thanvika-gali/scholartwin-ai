@@ -83,7 +83,7 @@ class SpacedRevisionServiceTest {
         item.setStage(2);
 
         when(itemRepository.findByIdAndUser(55L, testUser)).thenReturn(Optional.of(item));
-        when(itemRepository.save(any(SpacedRevisionItem.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(itemRepository.save(any(SpacedRevisionItem.class))).thenAnswer(inv -> inv.getArgument(0, SpacedRevisionItem.class));
 
         SpacedRevisionDtos.CompleteRevisionRequest request = new SpacedRevisionDtos.CompleteRevisionRequest(
                 RevisionRating.EASY,
@@ -109,7 +109,7 @@ class SpacedRevisionServiceTest {
         item.setStage(4);
 
         when(itemRepository.findByIdAndUser(56L, testUser)).thenReturn(Optional.of(item));
-        when(itemRepository.save(any(SpacedRevisionItem.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(itemRepository.save(any(SpacedRevisionItem.class))).thenAnswer(inv -> inv.getArgument(0, SpacedRevisionItem.class));
 
         SpacedRevisionDtos.CompleteRevisionRequest request = new SpacedRevisionDtos.CompleteRevisionRequest(
                 RevisionRating.NEED_TO_RELEARN,

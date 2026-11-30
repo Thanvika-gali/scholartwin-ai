@@ -38,9 +38,21 @@ public class SpacedRevisionService {
 
     @Transactional(readOnly = true)
     public SpacedRevisionDtos.RevisionQueueSummaryResponse getRevisionQueue(User user) {
+        return getRevisionQueue(user, null, null);
+    }
+
+    @Transactional(readOnly = true)
+    public SpacedRevisionDtos.RevisionQueueSummaryResponse getRevisionQueue(User user, Long semesterId, Long subjectId) {
         LocalDate today = LocalDate.now();
 
-        List<SpacedRevisionItem> allItems = itemRepository.findByUserOrderByScheduledDateAsc(user);
+        List<SpacedRevisionItem> allItems;
+        if (subjectId != null) {
+            allItems = itemRepository.findByUserAndSubjectIdOrderByScheduledDateAsc(user, subjectId);
+        } else if (semesterId != null) {
+            allItems = itemRepository.findByUserAndSemesterIdOrderByScheduledDateAsc(user, semesterId);
+        } else {
+            allItems = itemRepository.findByUserOrderByScheduledDateAsc(user);
+        }
         List<SpacedRevisionItem> dueToday = new ArrayList<>();
         List<SpacedRevisionItem> overdue = new ArrayList<>();
         List<SpacedRevisionItem> upcoming = new ArrayList<>();
@@ -98,6 +110,12 @@ public class SpacedRevisionService {
                 sequence
         );
         item.setNotes(request.notes());
+        if (request.semesterId() != null) {
+            item.setSemesterId(request.semesterId());
+        }
+        if (request.subjectId() != null) {
+            item.setSubjectId(request.subjectId());
+        }
 
         SpacedRevisionItem saved = itemRepository.save(item);
         return SpacedRevisionDtos.SpacedRevisionResponse.fromEntity(saved);

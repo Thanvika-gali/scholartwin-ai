@@ -2,7 +2,6 @@ import React from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import ThemeToggle from './ThemeToggle';
-import Badge from './ui/Badge';
 
 export default function Sidebar({ isOpen, onClose }) {
   const { user, logout } = useAuth();
@@ -13,11 +12,11 @@ export default function Sidebar({ isOpen, onClose }) {
     navigate('/login');
   };
 
-  const workspaceNav = [
+  // 6 Consolidated Primary Navigation Sections
+  const primaryNav = [
     {
-      name: 'Dashboard',
+      name: 'Home',
       path: '/dashboard',
-      badge: null,
       icon: (
         <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
           <path
@@ -30,9 +29,8 @@ export default function Sidebar({ isOpen, onClose }) {
       ),
     },
     {
-      name: 'Knowledge Hub',
-      path: '/knowledge-hub',
-      badge: '2.0',
+      name: 'My Learning',
+      path: '/learning',
       icon: (
         <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
           <path
@@ -45,42 +43,8 @@ export default function Sidebar({ isOpen, onClose }) {
       ),
     },
     {
-      name: 'Learning Hub',
-      path: '/learning',
-      badge: 'Adaptive',
-      icon: (
-        <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-          <path
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            strokeWidth={1.75}
-            d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z"
-          />
-        </svg>
-      ),
-    },
-    {
-      name: 'AI Intelligence',
-      path: '/intelligence',
-      badge: 'Memory',
-      icon: (
-        <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-          <path
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            strokeWidth={1.75}
-            d="M13 10V3L4 14h7v7l9-11h-7z"
-          />
-        </svg>
-      ),
-    },
-  ];
-
-  const careerCodingNav = [
-    {
-      name: 'DSA Tracker',
+      name: 'DSA Practice',
       path: '/dsa',
-      badge: '20 Topics',
       icon: (
         <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
           <path
@@ -93,9 +57,8 @@ export default function Sidebar({ isOpen, onClose }) {
       ),
     },
     {
-      name: 'Career & Resume Hub',
+      name: 'Career',
       path: '/career',
-      badge: 'ATS Scanner',
       icon: (
         <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
           <path
@@ -107,13 +70,24 @@ export default function Sidebar({ isOpen, onClose }) {
         </svg>
       ),
     },
-  ];
-
-  const systemNav = [
+    {
+      name: 'AI Twin',
+      path: '/ai-twin',
+      badge: 'Assistant',
+      icon: (
+        <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <path
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            strokeWidth={1.75}
+            d="M13 10V3L4 14h7v7l9-11h-7z"
+          />
+        </svg>
+      ),
+    },
     {
       name: 'Profile & Settings',
       path: '/profile',
-      badge: null,
       icon: (
         <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
           <path
@@ -141,7 +115,7 @@ export default function Sidebar({ isOpen, onClose }) {
               AI ScholarTwin
             </h2>
             <p className="text-[10px] text-text-muted font-medium truncate uppercase tracking-wider">
-              Academic Intelligence
+              Student Workspace
             </p>
           </div>
         </NavLink>
@@ -159,136 +133,62 @@ export default function Sidebar({ isOpen, onClose }) {
         )}
       </div>
 
-      {/* Navigation Sections */}
-      <div className="flex-1 overflow-y-auto px-3 py-4 space-y-6">
-        {/* Section 1: Academic Workspace */}
-        <div>
-          <div className="px-3 mb-2 text-[10px] font-bold uppercase tracking-wider text-text-muted">
-            Academic Workspace
-          </div>
-          <nav className="space-y-1">
-            {workspaceNav.map((item) => (
-              <NavLink
-                key={item.path}
-                to={item.path}
-                onClick={onClose}
-                className={({ isActive }) =>
-                  `flex items-center justify-between px-3 py-2 rounded-xl text-xs sm:text-sm font-medium transition-all ${
-                    isActive
-                      ? 'bg-brand-teal text-white shadow-sm font-semibold'
-                      : 'text-text-secondary hover:text-text-primary hover:bg-bg-surface-hover'
-                  }`
-                }
-              >
-                <div className="flex items-center gap-3 min-w-0">
-                  <span className="shrink-0">{item.icon}</span>
-                  <span className="truncate">{item.name}</span>
-                </div>
-                {item.badge && (
-                  <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-brand-navy/20 dark:bg-black/30 text-current">
-                    {item.badge}
-                  </span>
-                )}
-              </NavLink>
-            ))}
-          </nav>
+      {/* Primary Navigation List */}
+      <div className="flex-1 overflow-y-auto px-3 py-4 space-y-1">
+        <div className="px-3 mb-2 text-[10px] font-bold uppercase tracking-wider text-text-muted">
+          Navigation
         </div>
-
-        {/* Section 2: Career & Coding */}
-        <div>
-          <div className="px-3 mb-2 text-[10px] font-bold uppercase tracking-wider text-text-muted">
-            Skills & Career
-          </div>
-          <nav className="space-y-1">
-            {careerCodingNav.map((item) => (
-              <NavLink
-                key={item.path}
-                to={item.path}
-                onClick={onClose}
-                className={({ isActive }) =>
-                  `flex items-center justify-between px-3 py-2 rounded-xl text-xs sm:text-sm font-medium transition-all ${
-                    isActive
-                      ? 'bg-brand-teal text-white shadow-sm font-semibold'
-                      : 'text-text-secondary hover:text-text-primary hover:bg-bg-surface-hover'
-                  }`
-                }
-              >
-                <div className="flex items-center gap-3 min-w-0">
-                  <span className="shrink-0">{item.icon}</span>
-                  <span className="truncate">{item.name}</span>
-                </div>
-                {item.badge && (
-                  <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-brand-gold/20 text-brand-gold dark:text-brand-gold-light">
-                    {item.badge}
-                  </span>
-                )}
-              </NavLink>
-            ))}
-          </nav>
-        </div>
-
-        {/* Section 3: AI Twin Intelligence */}
-        <div>
-          <div className="px-3 mb-2 text-[10px] font-bold uppercase tracking-wider text-text-muted flex items-center justify-between">
-            <span>AI Assistance</span>
-            <span className="text-[9px] font-mono px-1 rounded bg-brand-teal/20 text-brand-teal dark:text-brand-teal-light">
-              RAG
-            </span>
-          </div>
-          <div className="p-3 rounded-xl bg-gradient-to-br from-brand-navy/90 to-brand-navy-deep border border-brand-teal/30 text-white space-y-2.5 shadow-sm">
-            <div className="flex items-center gap-2">
-              <div className="w-6 h-6 rounded-lg bg-brand-teal flex items-center justify-center text-white shrink-0">
-                <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" />
-                </svg>
+        <nav className="space-y-1">
+          {primaryNav.map((item) => (
+            <NavLink
+              key={item.path}
+              to={item.path}
+              onClick={onClose}
+              className={({ isActive }) =>
+                `flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-medium transition-all ${
+                  isActive
+                    ? 'bg-brand-teal text-white shadow-sm font-semibold'
+                    : 'text-text-secondary hover:text-text-primary hover:bg-bg-surface-hover'
+                }`
+              }
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <span className="shrink-0">{item.icon}</span>
+                <span className="truncate">{item.name}</span>
               </div>
-              <span className="text-xs font-bold text-white tracking-tight">AI Twin Study Co-pilot</span>
+              {item.badge && (
+                <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-brand-gold/20 text-brand-gold dark:text-brand-gold-light">
+                  {item.badge}
+                </span>
+              )}
+            </NavLink>
+          ))}
+        </nav>
+
+        {/* AI Study Quick Link Card */}
+        <div className="pt-6 px-1">
+          <div className="p-3.5 rounded-2xl bg-gradient-to-br from-brand-navy to-brand-navy-card border border-brand-teal/30 text-white space-y-2 shadow-sm">
+            <div className="flex items-center gap-2">
+              <span className="text-base">✨</span>
+              <span className="text-xs font-bold text-white">Ask Your AI Twin</span>
             </div>
             <p className="text-[11px] text-slate-300 leading-snug">
-              Curriculum-grounded Q&A over your uploaded papers, notes, and DSA topics.
+              Get answers and quiz yourself on your course materials.
             </p>
             <NavLink
-              to="/intelligence?tab=chat"
+              to="/ai-twin"
               onClick={onClose}
-              className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-brand-gold hover:text-white transition-colors"
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-brand-gold hover:text-white transition-colors pt-0.5"
             >
-              <span>Launch AI Twin Chat →</span>
+              <span>Open Study Chat →</span>
             </NavLink>
           </div>
         </div>
 
-        {/* Section 4: Preferences & System */}
-        <div>
-          <div className="px-3 mb-2 text-[10px] font-bold uppercase tracking-wider text-text-muted">
-            Preferences & System
-          </div>
-          <nav className="space-y-1">
-            {systemNav.map((item) => (
-              <NavLink
-                key={item.path}
-                to={item.path}
-                onClick={onClose}
-                className={({ isActive }) =>
-                  `flex items-center justify-between px-3 py-2 rounded-xl text-xs sm:text-sm font-medium transition-all ${
-                    isActive
-                      ? 'bg-brand-teal text-white shadow-sm font-semibold'
-                      : 'text-text-secondary hover:text-text-primary hover:bg-bg-surface-hover'
-                  }`
-                }
-              >
-                <div className="flex items-center gap-3 min-w-0">
-                  <span className="shrink-0">{item.icon}</span>
-                  <span className="truncate">{item.name}</span>
-                </div>
-              </NavLink>
-            ))}
-          </nav>
-        </div>
-
         {/* Appearance Control */}
-        <div>
+        <div className="pt-6">
           <div className="px-3 mb-2 text-[10px] font-bold uppercase tracking-wider text-text-muted">
-            Appearance
+            Theme
           </div>
           <div className="px-1">
             <ThemeToggle variant="full" />
@@ -303,20 +203,16 @@ export default function Sidebar({ isOpen, onClose }) {
             {user?.fullName?.charAt(0)?.toUpperCase() || 'U'}
           </div>
           <div className="min-w-0 flex-1">
-            <p className="text-xs font-semibold text-text-primary truncate">{user?.fullName || 'Scholar'}</p>
-            <p className="text-[10px] text-text-muted truncate">{user?.email || 'scholar@university.edu'}</p>
+            <p className="text-xs font-semibold text-text-primary truncate">{user?.fullName || 'Student'}</p>
+            <p className="text-[10px] text-text-muted truncate">{user?.email || 'student@university.edu'}</p>
           </div>
         </div>
 
-        <div className="flex items-center justify-between pt-2 border-t border-border-subtle text-xs">
-          <span className="inline-flex items-center gap-1.5 text-status-success font-medium text-[10px]">
-            <span className="w-1.5 h-1.5 rounded-full bg-status-success animate-pulse" />
-            MySQL 8 Live
-          </span>
+        <div className="flex items-center justify-end pt-2 border-t border-border-subtle text-xs">
           <button
             type="button"
             onClick={handleLogout}
-            className="text-text-muted hover:text-status-error transition-colors font-medium flex items-center gap-1 cursor-pointer text-xs"
+            className="text-text-muted hover:text-status-error transition-colors font-medium flex items-center gap-1.5 cursor-pointer text-xs"
           >
             <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path
@@ -336,7 +232,7 @@ export default function Sidebar({ isOpen, onClose }) {
   return (
     <>
       {/* Desktop Sidebar (Permanent) */}
-      <aside className="hidden md:block w-64 shrink-0 h-screen sticky top-0 z-30">
+      <aside className="hidden md:block w-60 shrink-0 h-screen sticky top-0 z-30">
         {sidebarContent}
       </aside>
 

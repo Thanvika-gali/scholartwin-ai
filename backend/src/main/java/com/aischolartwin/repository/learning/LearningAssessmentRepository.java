@@ -14,9 +14,14 @@ import java.util.Optional;
 @Repository
 public interface LearningAssessmentRepository extends JpaRepository<LearningAssessment, Long> {
     List<LearningAssessment> findByUserOrderByCreatedAtDesc(User user);
+    List<LearningAssessment> findByUserAndSemesterIdOrderByCreatedAtDesc(User user, Long semesterId);
+    List<LearningAssessment> findByUserAndSubjectIdOrderByCreatedAtDesc(User user, Long subjectId);
     List<LearningAssessment> findByUserAndTopicIgnoreCase(User user, String topic);
     List<LearningAssessment> findByUserAndAssessmentType(User user, AssessmentType assessmentType);
     Optional<LearningAssessment> findByIdAndUser(Long id, User user);
+
+    long countByUserAndSemesterId(User user, Long semesterId);
+    long countByUserAndSubjectId(User user, Long subjectId);
 
     @Query("SELECT a FROM LearningAssessment a LEFT JOIN FETCH a.questions WHERE a.id = :id AND a.user = :user")
     Optional<LearningAssessment> findDetailedByIdAndUser(@Param("id") Long id, @Param("user") User user);

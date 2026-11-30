@@ -2,7 +2,6 @@ package com.aischolartwin.service;
 
 import com.aischolartwin.dto.*;
 import com.aischolartwin.entity.*;
-import com.aischolartwin.exception.InvalidPayloadException;
 import com.aischolartwin.exception.ResourceNotFoundException;
 import com.aischolartwin.repository.JobDescriptionAnalysisRepository;
 import com.aischolartwin.repository.ResumeAnalysisRepository;

@@ -53,16 +53,18 @@ class KnowledgeFolderServiceTest {
         rootFolder = new KnowledgeFolder(user, null, "Computer Science", "CS Core Notes", "Folder", "#178582");
         rootFolder.setId(10L);
 
-        childFolder = new KnowledgeFolder(user, rootFolder, "Database Systems", "DBMS course notes", "Database", "#BFA181");
+        childFolder = new KnowledgeFolder(user, rootFolder, "Database Systems", "DBMS course notes", "Database",
+                "#BFA181");
         childFolder.setId(20L);
     }
 
     @Test
     void createFolder_Root_SavesSuccessfully() {
-        FolderRequest request = new FolderRequest("Operating Systems", null, "OS Topics", "Cpu", "#0A1828", false, false);
+        FolderRequest request = new FolderRequest("Operating Systems", null, "OS Topics", "Cpu", "#0A1828", false,
+                false);
 
         when(folderRepository.save(any(KnowledgeFolder.class))).thenAnswer(invocation -> {
-            KnowledgeFolder f = invocation.getArgument(0);
+            KnowledgeFolder f = invocation.getArgument(0, KnowledgeFolder.class);
             f.setId(30L);
             return f;
         });
@@ -105,9 +107,8 @@ class KnowledgeFolderServiceTest {
         // Attempt to make childFolder the parent of rootFolder
         FolderMoveRequest moveIntoChild = new FolderMoveRequest(20L);
 
-        InvalidPayloadException ex = assertThrows(InvalidPayloadException.class, () ->
-                folderService.moveFolder(user, 10L, moveIntoChild)
-        );
+        InvalidPayloadException ex = assertThrows(InvalidPayloadException.class,
+                () -> folderService.moveFolder(user, 10L, moveIntoChild));
         assertTrue(ex.getMessage().contains("circular hierarchy"));
     }
 
@@ -115,8 +116,10 @@ class KnowledgeFolderServiceTest {
     void deleteFolder_ReassignsContainedResourcesToInbox() {
         when(folderRepository.findByUserAndId(user, 20L)).thenReturn(Optional.of(childFolder));
         when(folderRepository.findByUserAndParentOrderByNameAsc(user, childFolder)).thenReturn(Collections.emptyList());
-        when(documentRepository.findByUserAndFolderIdOrderByUpdatedAtDesc(user, 20L)).thenReturn(Collections.emptyList());
-        when(knowledgeItemRepository.findByUserAndFolderIdOrderByUpdatedAtDesc(user, 20L)).thenReturn(Collections.emptyList());
+        when(documentRepository.findByUserAndFolderIdOrderByUpdatedAtDesc(user, 20L))
+                .thenReturn(Collections.emptyList());
+        when(knowledgeItemRepository.findByUserAndFolderIdOrderByUpdatedAtDesc(user, 20L))
+                .thenReturn(Collections.emptyList());
 
         FolderDeleteRequest deleteRequest = new FolderDeleteRequest("INBOX", null);
         folderService.deleteFolder(user, 20L, deleteRequest);

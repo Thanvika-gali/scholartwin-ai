@@ -23,9 +23,13 @@ public class SpacedRevisionController {
     }
 
     @GetMapping
-    public ResponseEntity<SpacedRevisionDtos.RevisionQueueSummaryResponse> getRevisionQueue(Authentication authentication) {
+    public ResponseEntity<SpacedRevisionDtos.RevisionQueueSummaryResponse> getRevisionQueue(
+            Authentication authentication,
+            @RequestParam(required = false) Long semesterId,
+            @RequestParam(required = false) Long subjectId
+    ) {
         User user = userService.getByEmail(authentication.getName());
-        return ResponseEntity.ok(revisionService.getRevisionQueue(user));
+        return ResponseEntity.ok(revisionService.getRevisionQueue(user, semesterId, subjectId));
     }
 
     @PostMapping

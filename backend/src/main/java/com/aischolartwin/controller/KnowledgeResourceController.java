@@ -40,11 +40,13 @@ public class KnowledgeResourceController {
             @RequestParam(required = false, defaultValue = "false") Boolean pinnedOnly,
             @RequestParam(required = false, defaultValue = "false") Boolean archivedOnly,
             @RequestParam(required = false) String search,
-            @RequestParam(required = false, defaultValue = "RECENT_MODIFIED") String sortBy
+            @RequestParam(required = false, defaultValue = "RECENT_MODIFIED") String sortBy,
+            @RequestParam(required = false) Long semesterId,
+            @RequestParam(required = false) Long subjectId
     ) {
         User user = userService.getByEmail(authentication.getName());
         List<ResourceItemResponse> resources = resourceService.listResources(
-                user, type, folderId, inboxOnly, favoritesOnly, pinnedOnly, archivedOnly, search, sortBy);
+                user, type, folderId, inboxOnly, favoritesOnly, pinnedOnly, archivedOnly, search, sortBy, semesterId, subjectId);
         return ResponseEntity.ok(resources);
     }
 

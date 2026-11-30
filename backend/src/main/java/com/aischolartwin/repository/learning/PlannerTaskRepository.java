@@ -13,6 +13,8 @@ import java.util.Optional;
 @Repository
 public interface PlannerTaskRepository extends JpaRepository<PlannerTask, Long> {
     List<PlannerTask> findByUserAndScheduledDateOrderByPriorityDescCreatedAtAsc(User user, LocalDate scheduledDate);
+    List<PlannerTask> findByUserAndSemesterIdOrderByScheduledDateAsc(User user, Long semesterId);
+    List<PlannerTask> findByUserAndSubjectIdOrderByScheduledDateAsc(User user, Long subjectId);
     List<PlannerTask> findByUserAndScheduledDateBetweenOrderByScheduledDateAscPriorityDesc(User user, LocalDate startDate, LocalDate endDate);
     List<PlannerTask> findByUserAndStatusOrderByScheduledDateAsc(User user, PlannerTaskStatus status);
     Optional<PlannerTask> findByIdAndUser(Long id, User user);

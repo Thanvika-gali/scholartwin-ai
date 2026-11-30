@@ -106,7 +106,7 @@ export default function ProfilePage() {
           setWeeklyDsaTarget(ac.weeklyDsaTarget != null ? String(ac.weeklyDsaTarget) : '10');
           setDailyReadingMinutes(ac.dailyReadingMinutes != null ? String(ac.dailyReadingMinutes) : '45');
           setPreferredStudyTime(ac.preferredStudyTime || 'MORNING');
-        } catch (_) {}
+        } catch {}
       }
 
       if (user.aiPreferencesJson) {
@@ -115,7 +115,7 @@ export default function ProfilePage() {
           setInteractionMode(ai.interactionMode || 'BALANCED');
           setGroundingMode(ai.groundingMode || 'HYBRID');
           setProactiveSuggestions(ai.proactiveSuggestions !== false);
-        } catch (_) {}
+        } catch {}
       }
 
       if (user.notificationPreferencesJson) {
@@ -125,7 +125,7 @@ export default function ProfilePage() {
           setDailyStudyReminders(np.dailyStudyReminders !== false);
           setCareerActionAlerts(np.careerActionAlerts !== false);
           setProcessingFailureAlerts(np.processingFailureAlerts !== false);
-        } catch (_) {}
+        } catch {}
       }
     }
   }, [user]);
@@ -278,7 +278,7 @@ export default function ProfilePage() {
       const updated = await updateAppearanceApi(newTheme.toUpperCase());
       updateCurrentUser(updated);
       setSuccessMessage(`Theme set to ${newTheme} mode.`);
-    } catch (_) {}
+    } catch {}
   };
 
   // 6. Change Password

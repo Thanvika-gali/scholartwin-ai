@@ -14,10 +14,14 @@ import java.util.Optional;
 @Repository
 public interface SpacedRevisionItemRepository extends JpaRepository<SpacedRevisionItem, Long> {
     List<SpacedRevisionItem> findByUserOrderByScheduledDateAsc(User user);
+    List<SpacedRevisionItem> findByUserAndSemesterIdOrderByScheduledDateAsc(User user, Long semesterId);
+    List<SpacedRevisionItem> findByUserAndSubjectIdOrderByScheduledDateAsc(User user, Long subjectId);
     List<SpacedRevisionItem> findByUserAndStatusOrderByScheduledDateAsc(User user, RevisionStatus status);
     List<SpacedRevisionItem> findByUserAndScheduledDateLessThanEqualAndStatusNot(User user, LocalDate date, RevisionStatus status);
     List<SpacedRevisionItem> findByUserAndItemTypeAndLinkedReferenceId(User user, RevisionItemType itemType, Long linkedReferenceId);
     Optional<SpacedRevisionItem> findByIdAndUser(Long id, User user);
     long countByUserAndStatus(User user, RevisionStatus status);
+    long countByUserAndSemesterId(User user, Long semesterId);
+    long countByUserAndSubjectId(User user, Long subjectId);
     long countByUser(User user);
 }

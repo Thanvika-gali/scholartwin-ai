@@ -60,7 +60,7 @@ class MemoryServiceTest {
         );
 
         when(memoryRepository.save(any(UserMemory.class))).thenAnswer(inv -> {
-            UserMemory m = inv.getArgument(0);
+            UserMemory m = inv.getArgument(0, UserMemory.class);
             m.setId(10L);
             return m;
         });

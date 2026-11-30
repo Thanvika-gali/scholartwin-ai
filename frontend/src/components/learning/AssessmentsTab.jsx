@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from 'react';
-import Card, { CardHeader, CardTitle, CardContent } from '../ui/Card';
+import React, { useState, useEffect, useCallback } from 'react';
+import Card, { CardContent } from '../ui/Card';
 import Badge from '../ui/Badge';
 import Button from '../ui/Button';
 import Input from '../ui/Input';
@@ -40,36 +40,35 @@ export default function AssessmentsTab({
     }
   }, [activeDelivery]);
 
-  // Countdown timer
-  useEffect(() => {
-    if (!activeDelivery || secondsRemaining <= 0) return;
-    const interval = setInterval(() => {
-      setSecondsRemaining((prev) => {
-        if (prev <= 1) {
-          clearInterval(interval);
-          handleAutoSubmit();
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
-    return () => clearInterval(interval);
-  }, [activeDelivery, secondsRemaining]);
-
-  const handleSelectAnswer = (questionId, option) => {
-    setUserAnswers((prev) => ({
-      ...prev,
-      [questionId]: option,
-    }));
-  };
-
-  const handleAutoSubmit = () => {
+  const handleAutoSubmit = useCallback(() => {
     if (activeDelivery) {
       onSubmitAssessment(activeDelivery.id, {
         userAnswers,
         timeSpentSeconds: (activeDelivery.timeLimitMinutes * 60) - secondsRemaining,
       });
     }
+  }, [activeDelivery, onSubmitAssessment, secondsRemaining, userAnswers]);
+
+  // Countdown timer
+  useEffect(() => {
+    if (!activeDelivery || secondsRemaining <= 0) return;
+    const interval = setInterval(() => {
+      setSecondsRemaining((prev) => Math.max(0, prev - 1));
+    }, 1000);
+    return () => clearInterval(interval);
+  }, [activeDelivery, secondsRemaining]);
+
+  useEffect(() => {
+    if (activeDelivery && secondsRemaining === 0) {
+      handleAutoSubmit();
+    }
+  }, [activeDelivery, secondsRemaining, handleAutoSubmit]);
+
+  const handleSelectAnswer = (questionId, option) => {
+    setUserAnswers((prev) => ({
+      ...prev,
+      [questionId]: option,
+    }));
   };
 
   const handleManualSubmit = (e) => {

@@ -55,7 +55,7 @@ class DSARevisionServiceTest {
     void scheduleRevision_succeedsAndMarksProblem() {
         when(problemService.getProblemEntity(testUser, 301L)).thenReturn(testProblem);
         when(revisionRepository.save(any(DSARevision.class))).thenAnswer(invocation -> {
-            DSARevision r = invocation.getArgument(0);
+            DSARevision r = invocation.getArgument(0, DSARevision.class);
             r.setId(1L);
             return r;
         });
@@ -90,7 +90,7 @@ class DSARevisionServiceTest {
 
         when(revisionRepository.findByIdAndUser(10L, testUser)).thenReturn(Optional.of(revision));
         when(revisionRepository.existsByProblemAndStatus(testProblem, DSARevisionStatus.PENDING)).thenReturn(false);
-        when(revisionRepository.save(any(DSARevision.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(revisionRepository.save(any(DSARevision.class))).thenAnswer(invocation -> invocation.getArgument(0, DSARevision.class));
 
         DSARevisionUpdateRequest updateReq = new DSARevisionUpdateRequest(
                 null, "Mastered eviction edge case", DSARevisionStatus.COMPLETED

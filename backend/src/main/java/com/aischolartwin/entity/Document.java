@@ -70,6 +70,15 @@ public class Document {
     @Column(name = "folder_id")
     private Long folderId;
 
+    @Column(name = "semester_id")
+    private Long semesterId;
+
+    @Column(name = "subject_id")
+    private Long subjectId;
+
+    @Column(name = "topic_id")
+    private Long topicId;
+
     @Column(name = "is_favorite", nullable = false)
     private boolean isFavorite = false;
 
@@ -289,6 +298,30 @@ public class Document {
 
     public void setFolderId(Long folderId) {
         this.folderId = folderId;
+    }
+
+    public Long getSemesterId() {
+        return semesterId;
+    }
+
+    public void setSemesterId(Long semesterId) {
+        this.semesterId = semesterId;
+    }
+
+    public Long getSubjectId() {
+        return subjectId;
+    }
+
+    public void setSubjectId(Long subjectId) {
+        this.subjectId = subjectId;
+    }
+
+    public Long getTopicId() {
+        return topicId;
+    }
+
+    public void setTopicId(Long topicId) {
+        this.topicId = topicId;
     }
 
     public boolean isFavorite() {

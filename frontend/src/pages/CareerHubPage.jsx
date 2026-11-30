@@ -39,7 +39,7 @@ import {
 } from '../utils/careerValidation';
 
 export default function CareerHubPage() {
-  const [activeTab, setActiveTab] = useState('overview'); // 'overview' | 'resumes' | 'skills' | 'roles' | 'jobs' | 'actions'
+  const [activeTab, setActiveTab] = useState('resumes'); // 'resumes' | 'roles' | 'skills' | 'actions'
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState(null);
 
@@ -93,7 +93,7 @@ export default function CareerHubPage() {
       if (rolesRes.status === 'fulfilled') setRoles(rolesRes.value || []);
       if (jobsRes.status === 'fulfilled') setJobAnalyses(jobsRes.value || []);
       if (actionsRes.status === 'fulfilled') setActions(actionsRes.value || []);
-    } catch (err) {
+    } catch {
       setError('Failed to load career data. Please check your connection.');
     } finally {
       setIsLoading(false);
@@ -113,7 +113,7 @@ export default function CareerHubPage() {
       try {
         const readiness = await fetchRoleReadiness(selectedRoleId);
         if (isMounted) setRoleReadiness(readiness);
-      } catch (_) {
+      } catch {
         // fallback
       } finally {
         if (isMounted) setIsRoleLoading(false);
@@ -132,7 +132,7 @@ export default function CareerHubPage() {
     try {
       const detail = await fetchResumeDetail(id);
       setSelectedResumeDetail(detail);
-    } catch (err) {
+    } catch {
       setError('Failed to load resume details.');
     } finally {
       setIsResumeDetailLoading(false);
@@ -156,7 +156,7 @@ export default function CareerHubPage() {
       setActions((prev) => prev.map((a) => (a.id === updated.id ? updated : a)));
       // refresh summary metrics
       fetchCareerDashboardSummary().then(setDashboardSummary).catch(() => {});
-    } catch (_) {}
+    } catch {}
   };
 
   // Delete Action
@@ -165,7 +165,7 @@ export default function CareerHubPage() {
       await deleteCareerAction(id);
       setActions((prev) => prev.filter((a) => a.id !== id));
       fetchCareerDashboardSummary().then(setDashboardSummary).catch(() => {});
-    } catch (_) {}
+    } catch {}
   };
 
   // Delete Skill
@@ -174,7 +174,7 @@ export default function CareerHubPage() {
       await deleteCareerSkill(id);
       setSkills((prev) => prev.filter((s) => s.id !== id));
       fetchCareerDashboardSummary().then(setDashboardSummary).catch(() => {});
-    } catch (_) {}
+    } catch {}
   };
 
   // Delete Job Analysis
@@ -182,7 +182,7 @@ export default function CareerHubPage() {
     try {
       await deleteJobAnalysisApi(id);
       setJobAnalyses((prev) => prev.filter((j) => j.id !== id));
-    } catch (_) {}
+    } catch {}
   };
 
   // Filtered Skills
@@ -278,12 +278,10 @@ export default function CareerHubPage() {
           {/* Main Module Tabs */}
           <div className="flex border-b border-border-default overflow-x-auto gap-2 sm:gap-6 text-sm font-medium scrollbar-none">
             {[
-              { id: 'overview', label: 'Overview & Insights' },
-              { id: 'resumes', label: `Resume Library (${resumes.length})` },
-              { id: 'skills', label: `Skills Inventory (${skills.length})` },
-              { id: 'roles', label: 'Role Readiness' },
-              { id: 'jobs', label: `Job Matcher (${jobAnalyses.length})` },
-              { id: 'actions', label: `Action Plan (${actions.length})` },
+              { id: 'resumes', label: `Resume & ATS Diagnostics (${resumes.length})` },
+              { id: 'roles', label: 'Target Roles & Job Matcher' },
+              { id: 'skills', label: `Technical Skills (${skills.length})` },
+              { id: 'actions', label: `Career Action Checklist (${actions.length})` },
             ].map((tab) => (
               <button
                 key={tab.id}
@@ -955,7 +953,7 @@ export default function CareerHubPage() {
               )}
 
               {/* TAB 5: JOB MATCH DIAGNOSTICS */}
-              {activeTab === 'jobs' && (
+              {(activeTab === 'jobs' || activeTab === 'roles') && (
                 <div className="space-y-4">
                   <div className="flex items-center justify-between">
                     <div>

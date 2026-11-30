@@ -193,7 +193,7 @@ class Milestones8And9CrossModuleIntegrationTest {
         item.setIntervalDays(1);
 
         when(revisionRepository.findByIdAndUser(10L, testUser)).thenReturn(Optional.of(item));
-        when(revisionRepository.save(any(SpacedRevisionItem.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(revisionRepository.save(any(SpacedRevisionItem.class))).thenAnswer(inv -> inv.getArgument(0, SpacedRevisionItem.class));
 
         DSARevision dRev = new DSARevision();
         DSAProblem prob = new DSAProblem();

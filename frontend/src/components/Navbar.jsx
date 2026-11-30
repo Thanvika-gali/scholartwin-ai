@@ -38,7 +38,7 @@ export default function Navbar() {
         </Link>
 
         {/* Navigation & Controls */}
-        <nav className="flex items-center space-x-2 sm:space-x-3 text-sm">
+        <nav className="flex items-center space-x-2 sm:space-x-4 text-sm">
           {isAuthenticated ? (
             <>
               <Link
@@ -49,17 +49,27 @@ export default function Navbar() {
                     : 'text-text-secondary hover:text-text-primary hover:bg-bg-surface-hover'
                 }`}
               >
-                Dashboard
+                Home
               </Link>
               <Link
-                to="/knowledge-hub"
+                to="/learning"
                 className={`hidden sm:inline-flex px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
-                  isActive('/knowledge-hub')
+                  isActive('/learning')
                     ? 'bg-brand-teal/15 text-brand-teal dark:text-brand-teal-light'
                     : 'text-text-secondary hover:text-text-primary hover:bg-bg-surface-hover'
                 }`}
               >
-                Knowledge Hub
+                My Learning
+              </Link>
+              <Link
+                to="/ai-twin"
+                className={`hidden md:inline-flex px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                  isActive('/ai-twin')
+                    ? 'bg-brand-teal/15 text-brand-teal dark:text-brand-teal-light'
+                    : 'text-text-secondary hover:text-text-primary hover:bg-bg-surface-hover'
+                }`}
+              >
+                AI Twin
               </Link>
 
               {/* Theme Toggle */}
@@ -91,20 +101,47 @@ export default function Navbar() {
             </>
           ) : (
             <>
+              <div className="hidden md:flex items-center space-x-1 lg:space-x-3 text-xs font-medium text-text-secondary">
+                <a
+                  href="#features"
+                  className="px-2.5 py-1.5 rounded-lg hover:text-brand-teal hover:bg-bg-surface-hover transition-colors"
+                >
+                  Features
+                </a>
+                <a
+                  href="#how-it-works"
+                  className="px-2.5 py-1.5 rounded-lg hover:text-brand-teal hover:bg-bg-surface-hover transition-colors"
+                >
+                  How It Works
+                </a>
+                <a
+                  href="#why-scholartwin"
+                  className="px-2.5 py-1.5 rounded-lg hover:text-brand-teal hover:bg-bg-surface-hover transition-colors"
+                >
+                  Why ScholarTwin
+                </a>
+                <Link
+                  to="/login"
+                  className="px-2.5 py-1.5 rounded-lg hover:text-brand-teal hover:bg-bg-surface-hover transition-colors"
+                >
+                  Knowledge Hub
+                </Link>
+              </div>
+
               {/* Theme Toggle */}
               <ThemeToggle />
 
               <Link
                 to="/login"
-                className="px-3.5 py-1.5 rounded-lg text-xs font-medium text-text-secondary hover:text-text-primary hover:bg-bg-surface-hover transition-colors"
+                className="px-3 py-1.5 rounded-lg text-xs font-semibold text-text-secondary hover:text-text-primary hover:bg-bg-surface-hover transition-colors"
               >
                 Sign In
               </Link>
               <Link
                 to="/register"
-                className="px-4 py-1.5 rounded-lg text-xs font-semibold bg-brand-teal hover:bg-brand-teal-hover text-white shadow-sm shadow-brand-teal/20 transition-all"
+                className="px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-brand-teal hover:bg-brand-teal-hover text-white shadow-sm shadow-brand-teal/20 transition-all"
               >
-                Get Started
+                Get Started Free
               </Link>
             </>
           )}

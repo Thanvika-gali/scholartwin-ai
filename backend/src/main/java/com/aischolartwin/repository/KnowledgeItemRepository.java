@@ -52,6 +52,16 @@ public interface KnowledgeItemRepository extends JpaRepository<KnowledgeItem, Lo
 
     long countByUserAndIsArchivedTrue(User user);
 
+    List<KnowledgeItem> findByUserAndSemesterIdOrderByUpdatedAtDesc(User user, Long semesterId);
+
+    List<KnowledgeItem> findByUserAndSubjectIdOrderByUpdatedAtDesc(User user, Long subjectId);
+
+    List<KnowledgeItem> findByUserAndSubjectIdAndTopicIdOrderByUpdatedAtDesc(User user, Long subjectId, Long topicId);
+
+    long countByUserAndSemesterId(User user, Long semesterId);
+
+    long countByUserAndSubjectId(User user, Long subjectId);
+
     @Query("SELECT k FROM KnowledgeItem k WHERE k.user = :user AND " +
            "(:type IS NULL OR k.type = :type) AND " +
            "(:category IS NULL OR LOWER(k.category) = LOWER(:category)) AND " +

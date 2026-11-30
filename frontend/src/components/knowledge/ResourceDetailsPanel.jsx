@@ -5,7 +5,6 @@ import {
   fetchDocumentIntelligenceApi,
   regenerateDocumentIntelligenceApi,
   fetchRelatedResourcesApi,
-  connectResourceApi,
   disconnectResourceApi,
   downloadDocumentApi,
 } from '../../services/api';
@@ -16,7 +15,7 @@ export default function ResourceDetailsPanel({
   onClose,
   allFolders = [],
   onMoveToFolder,
-  onToggleFavorite,
+  _onToggleFavorite,
   onToggleArchive,
   onDeleteResource,
   onOpenConnectModal,

@@ -1,7 +1,6 @@
 package com.aischolartwin.dto.intelligence;
 
 import com.aischolartwin.entity.intelligence.MemoryCategory;
-import jakarta.validation.constraints.NotBlank;
 
 import java.util.List;
 

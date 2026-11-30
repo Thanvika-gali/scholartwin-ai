@@ -1,6 +1,8 @@
 package com.aischolartwin.controller;
 
 import com.aischolartwin.dto.HealthResponse;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -19,6 +21,7 @@ import java.util.Optional;
 @RequestMapping("/api")
 public class HealthController {
 
+    private static final Logger log = LoggerFactory.getLogger(HealthController.class);
     private final Optional<DataSource> dataSource;
 
     @Autowired
@@ -34,18 +37,20 @@ public class HealthController {
     }
 
     private String checkDatabaseConnection() {
-        if (dataSource.isEmpty()) {
+        DataSource ds = dataSource.orElse(null);
+        if (ds == null) {
             return "NOT_CONFIGURED";
         }
 
-        try (Connection connection = dataSource.get().getConnection()) {
+        try (Connection connection = ds.getConnection()) {
             if (connection.isValid(2)) {
                 return "CONNECTED";
             } else {
                 return "UNHEALTHY";
             }
         } catch (Exception ex) {
-            return "DISCONNECTED: " + ex.getMessage();
+            log.warn("Database connectivity check failed: {}", ex.getMessage());
+            return "DISCONNECTED";
         }
     }
 }

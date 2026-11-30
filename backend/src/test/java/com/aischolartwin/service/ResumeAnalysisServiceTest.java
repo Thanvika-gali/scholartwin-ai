@@ -1,7 +1,6 @@
 package com.aischolartwin.service;
 
 import com.aischolartwin.dto.ExtractedResumeDataDto;
-import com.aischolartwin.dto.ResumeAnalysisResponse;
 import com.aischolartwin.entity.Resume;
 import com.aischolartwin.entity.ResumeAnalysis;
 import com.aischolartwin.entity.ResumeFileType;
@@ -56,7 +55,7 @@ class ResumeAnalysisServiceTest {
 
         when(extractionService.parseStructuredData(any())).thenReturn(extracted);
         when(extractionService.toJson(any())).thenReturn("[]");
-        when(analysisRepository.save(any(ResumeAnalysis.class))).thenAnswer(i -> i.getArgument(0));
+        when(analysisRepository.save(any(ResumeAnalysis.class))).thenAnswer(i -> i.getArgument(0, ResumeAnalysis.class));
 
         ResumeAnalysis analysis = analysisService.analyzeResume(resume);
 
@@ -81,7 +80,7 @@ class ResumeAnalysisServiceTest {
 
         when(extractionService.parseStructuredData(any())).thenReturn(extracted);
         when(extractionService.toJson(any())).thenReturn("[]");
-        when(analysisRepository.save(any(ResumeAnalysis.class))).thenAnswer(i -> i.getArgument(0));
+        when(analysisRepository.save(any(ResumeAnalysis.class))).thenAnswer(i -> i.getArgument(0, ResumeAnalysis.class));
 
         ResumeAnalysis analysis = analysisService.analyzeResume(resume);
 

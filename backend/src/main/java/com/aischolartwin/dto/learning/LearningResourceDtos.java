@@ -14,8 +14,15 @@ public class LearningResourceDtos {
             Long resourceId,
             String title,
             String url,
-            String notes
-    ) {}
+            String notes,
+            Long semesterId,
+            Long subjectId,
+            Long topicId
+    ) {
+        public AssociateResourceRequest(Long taskId, String topic, LearningResourceType resourceType, Long resourceId, String title, String url, String notes) {
+            this(taskId, topic, resourceType, resourceId, title, url, notes, null, null, null);
+        }
+    }
 
     public record LearningResourceResponse(
             Long id,
@@ -28,7 +35,10 @@ public class LearningResourceDtos {
             String notes,
             Boolean studied,
             Instant studiedAt,
-            Instant createdAt
+            Instant createdAt,
+            Long semesterId,
+            Long subjectId,
+            Long topicId
     ) {
         public static LearningResourceResponse fromEntity(LearningResourceAssociation assoc) {
             return new LearningResourceResponse(
@@ -42,8 +52,17 @@ public class LearningResourceDtos {
                     assoc.getNotes(),
                     assoc.getStudied(),
                     assoc.getStudiedAt(),
-                    assoc.getCreatedAt()
+                    assoc.getCreatedAt(),
+                    assoc.getSemesterId(),
+                    assoc.getSubjectId(),
+                    assoc.getTopicId()
             );
+        }
+
+        public LearningResourceResponse(Long id, Long taskId, String topic, LearningResourceType resourceType,
+                                        Long resourceId, String title, String url, String notes,
+                                        Boolean studied, Instant studiedAt, Instant createdAt) {
+            this(id, taskId, topic, resourceType, resourceId, title, url, notes, studied, studiedAt, createdAt, null, null, null);
         }
     }
 }

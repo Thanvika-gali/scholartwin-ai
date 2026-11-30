@@ -1,7 +1,6 @@
 import React, { useState, useMemo, useRef } from 'react';
 import Card, { CardHeader, CardTitle, CardContent } from '../ui/Card';
 import Button from '../ui/Button';
-import Badge from '../ui/Badge';
 
 export default function KnowledgeGraphTab({
   graphData = { nodes: [], relationships: [] },

@@ -3,7 +3,6 @@ package com.aischolartwin.service.learning;
 import com.aischolartwin.dto.learning.AssessmentDtos;
 import com.aischolartwin.entity.User;
 import com.aischolartwin.entity.learning.*;
-import com.aischolartwin.exception.InvalidPayloadException;
 import com.aischolartwin.exception.ResourceNotFoundException;
 import com.aischolartwin.repository.learning.AssessmentAttemptRepository;
 import com.aischolartwin.repository.learning.AssessmentQuestionRepository;
@@ -42,7 +41,19 @@ public class LearningAssessmentService {
 
     @Transactional(readOnly = true)
     public List<AssessmentDtos.AssessmentSummaryDto> getAssessments(User user) {
-        List<LearningAssessment> assessments = assessmentRepository.findByUserOrderByCreatedAtDesc(user);
+        return getAssessments(user, null, null);
+    }
+
+    @Transactional(readOnly = true)
+    public List<AssessmentDtos.AssessmentSummaryDto> getAssessments(User user, Long semesterId, Long subjectId) {
+        List<LearningAssessment> assessments;
+        if (subjectId != null) {
+            assessments = assessmentRepository.findByUserAndSubjectIdOrderByCreatedAtDesc(user, subjectId);
+        } else if (semesterId != null) {
+            assessments = assessmentRepository.findByUserAndSemesterIdOrderByCreatedAtDesc(user, semesterId);
+        } else {
+            assessments = assessmentRepository.findByUserOrderByCreatedAtDesc(user);
+        }
         return assessments.stream().map(AssessmentDtos.AssessmentSummaryDto::fromEntity).toList();
     }
 
@@ -106,6 +117,12 @@ public class LearningAssessmentService {
                 Math.max(10, qCount * 3),
                 "CURATED"
         );
+        if (request.semesterId() != null) {
+            assessment.setSemesterId(request.semesterId());
+        }
+        if (request.subjectId() != null) {
+            assessment.setSubjectId(request.subjectId());
+        }
 
         LearningAssessment savedAssessment = assessmentRepository.save(assessment);
 

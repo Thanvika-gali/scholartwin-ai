@@ -29,10 +29,12 @@ public class LearningResourceController {
     public ResponseEntity<List<LearningResourceDtos.LearningResourceResponse>> getResources(
             Authentication authentication,
             @RequestParam(required = false) String topic,
-            @RequestParam(required = false) Long taskId
+            @RequestParam(required = false) Long taskId,
+            @RequestParam(required = false) Long semesterId,
+            @RequestParam(required = false) Long subjectId
     ) {
         User user = userService.getByEmail(authentication.getName());
-        return ResponseEntity.ok(resourceService.getResources(user, topic, taskId));
+        return ResponseEntity.ok(resourceService.getResources(user, topic, taskId, semesterId, subjectId));
     }
 
     @PostMapping

@@ -17,7 +17,6 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
@@ -50,7 +49,7 @@ class LearningProfileServiceTest {
     void getProfile_createsDefaultIfMissing() {
         when(profileRepository.findByUser(testUser)).thenReturn(Optional.empty());
         when(profileRepository.save(any(LearningProfile.class))).thenAnswer(invocation -> {
-            LearningProfile p = invocation.getArgument(0);
+            LearningProfile p = invocation.getArgument(0, LearningProfile.class);
             p.setId(10L);
             return p;
         });
@@ -71,7 +70,7 @@ class LearningProfileServiceTest {
         LearningProfile existing = new LearningProfile(testUser);
         existing.setId(5L);
         when(profileRepository.findByUser(testUser)).thenReturn(Optional.of(existing));
-        when(profileRepository.save(any(LearningProfile.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(profileRepository.save(any(LearningProfile.class))).thenAnswer(invocation -> invocation.getArgument(0, LearningProfile.class));
 
         LearningProfileDto.Request request = new LearningProfileDto.Request(
                 "Full Stack Engineer",

@@ -137,14 +137,17 @@ public class RoleReadinessService {
         // Also check skills from the user's latest/primary resume
         Optional<Resume> primaryResume = resumeRepository.findByUserAndIsPrimaryTrue(user)
                 .or(() -> resumeRepository.findByUserOrderByCreatedAtDesc(user).stream().findFirst());
-        if (primaryResume.isPresent() && primaryResume.get().getSkillsJson() != null) {
-            try {
-                List<String> rSkills = objectMapper.readValue(primaryResume.get().getSkillsJson(), new TypeReference<List<String>>() {});
-                for (String rs : rSkills) {
-                    resumeSkillsSet.add(rs);
-                    verifiedSkillNames.add(rs.toLowerCase());
-                }
-            } catch (Exception ignored) {}
+        if (primaryResume.isPresent()) {
+            Resume resume = primaryResume.get();
+            if (resume.getSkillsJson() != null) {
+                try {
+                    List<String> rSkills = objectMapper.readValue(resume.getSkillsJson(), new TypeReference<List<String>>() {});
+                    for (String rs : rSkills) {
+                        resumeSkillsSet.add(rs);
+                        verifiedSkillNames.add(rs.toLowerCase());
+                    }
+                } catch (Exception ignored) {}
+            }
         }
 
         List<String> matchedRequired = new ArrayList<>();

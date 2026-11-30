@@ -3,6 +3,7 @@ import {
   getStoredToken,
   setStoredToken,
   removeStoredToken,
+  resolveUrl,
 } from './api';
 
 describe('Frontend API Token Storage', () => {
@@ -26,6 +27,23 @@ describe('Frontend API Token Storage', () => {
     setStoredToken('token_active');
     setStoredToken(null);
     expect(getStoredToken()).toBeNull();
+  });
+});
+
+describe('Frontend API URL Resolution', () => {
+  it('returns empty string for empty input', () => {
+    expect(resolveUrl('')).toBe('');
+    expect(resolveUrl(null)).toBe('');
+  });
+
+  it('preserves absolute URLs', () => {
+    expect(resolveUrl('https://api.example.com/v1/test')).toBe('https://api.example.com/v1/test');
+    expect(resolveUrl('http://localhost:8080/api/health')).toBe('http://localhost:8080/api/health');
+  });
+
+  it('resolves relative endpoint properly', () => {
+    const res = resolveUrl('/api/health');
+    expect(res).toContain('/api/health');
   });
 });
 

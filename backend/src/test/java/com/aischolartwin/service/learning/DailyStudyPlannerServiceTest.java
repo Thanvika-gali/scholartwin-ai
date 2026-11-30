@@ -93,7 +93,7 @@ class DailyStudyPlannerServiceTest {
         task.setId(99L);
 
         when(plannerTaskRepository.findByIdAndUser(99L, testUser)).thenReturn(Optional.of(task));
-        when(plannerTaskRepository.save(any(PlannerTask.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(plannerTaskRepository.save(any(PlannerTask.class))).thenAnswer(inv -> inv.getArgument(0, PlannerTask.class));
 
         PlannerDtos.RescheduleTaskRequest request = new PlannerDtos.RescheduleTaskRequest(tomorrow, "Exam preparation took priority");
 

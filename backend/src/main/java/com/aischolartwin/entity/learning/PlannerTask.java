@@ -64,6 +64,12 @@ public class PlannerTask {
     @Column(name = "notes", columnDefinition = "TEXT")
     private String notes;
 
+    @Column(name = "semester_id")
+    private Long semesterId;
+
+    @Column(name = "subject_id")
+    private Long subjectId;
+
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
@@ -209,6 +215,22 @@ public class PlannerTask {
 
     public void setNotes(String notes) {
         this.notes = notes;
+    }
+
+    public Long getSemesterId() {
+        return semesterId;
+    }
+
+    public void setSemesterId(Long semesterId) {
+        this.semesterId = semesterId;
+    }
+
+    public Long getSubjectId() {
+        return subjectId;
+    }
+
+    public void setSubjectId(Long subjectId) {
+        this.subjectId = subjectId;
     }
 
     public Instant getCreatedAt() {

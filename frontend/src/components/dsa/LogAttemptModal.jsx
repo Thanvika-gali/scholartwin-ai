@@ -5,6 +5,10 @@ import Input from '../ui/Input';
 import { PROGRAMMING_LANGUAGES } from '../../constants/dsaConstants';
 import { validateAttemptForm } from '../../utils/dsaValidation';
 
+function getTodayDate() {
+  return new Date().toISOString().split('T')[0];
+}
+
 export default function LogAttemptModal({
   isOpen,
   onClose,
@@ -12,8 +16,6 @@ export default function LogAttemptModal({
   problem = null,
   isSaving = false,
 }) {
-  const getTodayDate = () => new Date().toISOString().split('T')[0];
-
   const [form, setForm] = useState({
     attemptDate: getTodayDate(),
     outcome: 'SUCCESS',

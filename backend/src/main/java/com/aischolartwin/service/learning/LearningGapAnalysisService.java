@@ -11,7 +11,6 @@ import com.aischolartwin.repository.*;
 import com.aischolartwin.repository.learning.AssessmentAttemptRepository;
 import com.aischolartwin.repository.learning.SpacedRevisionItemRepository;
 import com.aischolartwin.service.RoleReadinessService;
-import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;

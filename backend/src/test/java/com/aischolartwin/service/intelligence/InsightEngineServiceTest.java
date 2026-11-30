@@ -22,7 +22,6 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
-import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -98,7 +97,7 @@ class InsightEngineServiceTest {
         insight.setId(22L);
 
         when(insightRepository.findByIdAndUser(22L, testUser)).thenReturn(Optional.of(insight));
-        when(insightRepository.save(any(Insight.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(insightRepository.save(any(Insight.class))).thenAnswer(inv -> inv.getArgument(0, Insight.class));
 
         InsightDtos.InsightResponse res = insightService.dismissInsight(testUser, 22L);
 

@@ -63,7 +63,7 @@ class JobDescriptionServiceTest {
         when(extractionService.extractSkills(any())).thenReturn(List.of("Java", "Spring Boot", "MySQL", "Docker", "AWS", "Kubernetes"));
         when(extractionService.toJson(any())).thenReturn("[]");
         when(jobRepo.save(any(JobDescriptionAnalysis.class))).thenAnswer(i -> {
-            JobDescriptionAnalysis entity = i.getArgument(0);
+            JobDescriptionAnalysis entity = i.getArgument(0, JobDescriptionAnalysis.class);
             entity.setId(10L);
             return entity;
         });
@@ -95,7 +95,7 @@ class JobDescriptionServiceTest {
         String jdText = "Job Description: Requires Java and Docker. No nice-to-haves.";
         when(extractionService.extractSkills(any())).thenReturn(List.of("Java", "Docker"));
         when(extractionService.toJson(any())).thenReturn("[]");
-        when(jobRepo.save(any(JobDescriptionAnalysis.class))).thenAnswer(i -> i.getArgument(0));
+        when(jobRepo.save(any(JobDescriptionAnalysis.class))).thenAnswer(i -> i.getArgument(0, JobDescriptionAnalysis.class));
 
         JobDescriptionAnalysisRequest req = new JobDescriptionAnalysisRequest(
                 "Backend Engineer", "Tech Co", jdText, null
@@ -116,7 +116,7 @@ class JobDescriptionServiceTest {
         String jdText = "General administrative role with no specific technical skill requirements mentioned.";
         when(extractionService.extractSkills(any())).thenReturn(List.of());
         when(extractionService.toJson(any())).thenReturn("[]");
-        when(jobRepo.save(any(JobDescriptionAnalysis.class))).thenAnswer(i -> i.getArgument(0));
+        when(jobRepo.save(any(JobDescriptionAnalysis.class))).thenAnswer(i -> i.getArgument(0, JobDescriptionAnalysis.class));
 
         JobDescriptionAnalysisRequest req = new JobDescriptionAnalysisRequest(
                 "Admin Specialist", "Tech Co", jdText, null

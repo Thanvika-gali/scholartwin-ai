@@ -2,7 +2,6 @@ package com.aischolartwin.dto.learning;
 
 import java.time.LocalDate;
 import java.util.List;
-import java.util.Map;
 
 public class LearningAnalyticsDto {
 

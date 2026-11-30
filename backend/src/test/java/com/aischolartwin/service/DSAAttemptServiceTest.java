@@ -15,7 +15,6 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.time.LocalDate;
-import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
@@ -54,7 +53,7 @@ class DSAAttemptServiceTest {
     void logAttempt_success_promotesProblemToSolved() {
         when(problemService.getProblemEntity(testUser, 201L)).thenReturn(testProblem);
         when(attemptRepository.save(any(DSAAttempt.class))).thenAnswer(invocation -> {
-            DSAAttempt a = invocation.getArgument(0);
+            DSAAttempt a = invocation.getArgument(0, DSAAttempt.class);
             a.setId(1L);
             return a;
         });
@@ -83,7 +82,7 @@ class DSAAttemptServiceTest {
     void logAttempt_failed_promotesProblemToAttempted() {
         when(problemService.getProblemEntity(testUser, 201L)).thenReturn(testProblem);
         when(attemptRepository.save(any(DSAAttempt.class))).thenAnswer(invocation -> {
-            DSAAttempt a = invocation.getArgument(0);
+            DSAAttempt a = invocation.getArgument(0, DSAAttempt.class);
             a.setId(2L);
             return a;
         });

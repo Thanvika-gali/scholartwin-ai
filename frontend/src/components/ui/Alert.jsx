@@ -6,7 +6,7 @@ export default function Alert({
   children,
   onClose,
   onDismiss,
-  dismissible,
+  _dismissible,
   className = '',
 }) {
   const handleClose = onClose || onDismiss;

@@ -1,14 +1,12 @@
 import React from 'react';
 import Card, { CardHeader, CardTitle, CardContent } from '../ui/Card';
-import Badge from '../ui/Badge';
-import Button from '../ui/Button';
 
 export default function IntelligenceDashboardTab({
   overview,
-  insights,
-  recommendations,
+  _insights,
+  _recommendations,
   onNavigateTab,
-  onTriggerSync,
+  _onTriggerSync,
 }) {
   const readinessScore = overview?.overallReadinessScore ?? 0;
 

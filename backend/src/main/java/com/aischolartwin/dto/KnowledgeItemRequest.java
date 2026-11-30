@@ -29,10 +29,17 @@ public record KnowledgeItemRequest(
 
     Long folderId,
     Long connectedDocumentId,
-    Integer connectedPageNumber
+    Integer connectedPageNumber,
+    Long semesterId,
+    Long subjectId,
+    Long topicId
 ) {
     public KnowledgeItemRequest(KnowledgeItemType type, String title, String content, String url, String description, String category) {
-        this(type, title, content, url, description, category, null, null, null);
+        this(type, title, content, url, description, category, null, null, null, null, null, null);
+    }
+
+    public KnowledgeItemRequest(KnowledgeItemType type, String title, String content, String url, String description, String category, Long folderId, Long connectedDocumentId, Integer connectedPageNumber) {
+        this(type, title, content, url, description, category, folderId, connectedDocumentId, connectedPageNumber, null, null, null);
     }
 }
 

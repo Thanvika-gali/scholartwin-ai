@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import Badge from '../ui/Badge';
 import Button from '../ui/Button';
 import Alert from '../ui/Alert';
@@ -40,39 +40,41 @@ export default function ResumeDetailView({
   const [compareResumeDetail, setCompareResumeDetail] = useState(null);
   const [isLoadingCompare, setIsLoadingCompare] = useState(false);
 
+  const loadRoleBenchmark = useCallback(async (roleId) => {
+    setIsLoadingRole(true);
+    try {
+      const data = await fetchRoleReadiness(roleId);
+      setRoleReadiness(data);
+    } catch {
+      // Ignore benchmark load errors
+    } finally {
+      setIsLoadingRole(false);
+    }
+  }, []);
+
+  const loadCompareResume = useCallback(async (targetId) => {
+    setIsLoadingCompare(true);
+    try {
+      const data = await fetchResumeDetail(targetId);
+      setCompareResumeDetail(data);
+    } catch {
+      // Ignore compare resume load errors
+    } finally {
+      setIsLoadingCompare(false);
+    }
+  }, []);
+
   useEffect(() => {
     if (activeTab === 'benchmark') {
       loadRoleBenchmark(selectedRoleId);
     }
-  }, [activeTab, selectedRoleId]);
+  }, [activeTab, selectedRoleId, loadRoleBenchmark]);
 
   useEffect(() => {
     if (activeTab === 'compare' && compareResumeId) {
       loadCompareResume(compareResumeId);
     }
-  }, [activeTab, compareResumeId]);
-
-  const loadRoleBenchmark = async (roleId) => {
-    setIsLoadingRole(true);
-    try {
-      const data = await fetchRoleReadiness(roleId);
-      setRoleReadiness(data);
-    } catch (_) {
-    } finally {
-      setIsLoadingRole(false);
-    }
-  };
-
-  const loadCompareResume = async (targetId) => {
-    setIsLoadingCompare(true);
-    try {
-      const data = await fetchResumeDetail(targetId);
-      setCompareResumeDetail(data);
-    } catch (_) {
-    } finally {
-      setIsLoadingCompare(false);
-    }
-  };
+  }, [activeTab, compareResumeId, loadCompareResume]);
 
   if (!resume) return null;
 
@@ -847,7 +849,6 @@ export default function ResumeDetailView({
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 {extracted.projects.map((proj, idx) => {
                   const tech = proj.technologies || proj.techStack;
-                  const projectLink = proj.url || proj.liveUrl || proj.githubUrl;
                   return (
                     <div key={idx} className="p-4 rounded-xl bg-bg-surface-elevated border border-border-default space-y-2">
                       <div className="flex justify-between items-start gap-2">

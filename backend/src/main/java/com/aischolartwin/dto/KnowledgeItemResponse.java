@@ -22,6 +22,9 @@ public record KnowledgeItemResponse(
     boolean isArchived,
     Long connectedDocumentId,
     Integer connectedPageNumber,
+    Long semesterId,
+    Long subjectId,
+    Long topicId,
     LocalDateTime createdAt,
     LocalDateTime updatedAt
 ) {
@@ -43,13 +46,16 @@ public record KnowledgeItemResponse(
             item.isArchived(),
             item.getConnectedDocumentId(),
             item.getConnectedPageNumber(),
+            item.getSemesterId(),
+            item.getSubjectId(),
+            item.getTopicId(),
             item.getCreatedAt(),
             item.getUpdatedAt()
         );
     }
 
     public KnowledgeItemResponse(Long id, KnowledgeItemType type, String title, String content, String url, String description, String category, LocalDateTime createdAt, LocalDateTime updatedAt) {
-        this(id, type, title, content, url, description, category, null, false, false, false, null, null, createdAt, updatedAt);
+        this(id, type, title, content, url, description, category, null, false, false, false, null, null, null, null, null, createdAt, updatedAt);
     }
 }
 

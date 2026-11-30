@@ -20,7 +20,6 @@ import {
   searchKnowledgeApi,
   deleteDocumentApi,
   deleteKnowledgeItem,
-  checkDuplicateDocumentApi,
 } from '../services/api';
 
 import KnowledgeSidebar from '../components/knowledge/KnowledgeSidebar';
@@ -33,7 +32,6 @@ import FolderDeleteModal from '../components/knowledge/FolderDeleteModal';
 import OrganizationRulesModal from '../components/knowledge/OrganizationRulesModal';
 import CollectionModal from '../components/knowledge/CollectionModal';
 import KnowledgeAnalyticsModal from '../components/knowledge/KnowledgeAnalyticsModal';
-import DuplicatePromptModal from '../components/knowledge/DuplicatePromptModal';
 import RelatedResourcesModal from '../components/knowledge/RelatedResourcesModal';
 
 import KnowledgeItemModal from '../components/KnowledgeItemModal';
@@ -42,7 +40,6 @@ import DocumentViewModal from '../components/DocumentViewModal';
 import DeleteConfirmModal from '../components/DeleteConfirmModal';
 
 import Button from '../components/ui/Button';
-import Badge from '../components/ui/Badge';
 import EmptyState from '../components/ui/EmptyState';
 import { CardSkeleton } from '../components/ui/LoadingSkeleton';
 import Alert from '../components/ui/Alert';
@@ -93,7 +90,7 @@ export default function KnowledgeHubPage() {
   const [noteDefaultType, setNoteDefaultType] = useState('NOTE');
 
   const [documentViewModalOpen, setDocumentViewModalOpen] = useState(false);
-  const [viewingDocumentId, setViewingDocumentId] = useState(null);
+  const [viewingDocumentId, _setViewingDocumentId] = useState(null);
 
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const [resourceToDelete, setResourceToDelete] = useState(null);
@@ -148,7 +145,7 @@ export default function KnowledgeHubPage() {
     } finally {
       setIsLoading(false);
     }
-  }, [activeView, selectedFolder, selectedCollection, searchQuery, selectedType, sortBy]);
+  }, [activeView, selectedFolder, searchQuery, selectedType, sortBy]);
 
   useEffect(() => {
     loadSidebarData();

@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { fetchHealthStatus } from '../services/api';
+import { fetchHealthStatus, resolveUrl } from '../services/api';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from './ui/Card';
 import Button from './ui/Button';
 import Badge from './ui/Badge';
@@ -116,7 +116,7 @@ export default function SystemStatusCard() {
               <span>Backend Unreachable</span>
             </div>
             <p className="text-xs opacity-90 leading-relaxed">
-              Unable to reach the Spring Boot backend at <code>http://localhost:8080/api/health</code>. Verify that the Spring Boot server process is active.
+              Unable to reach the backend at <code>{resolveUrl('/api/health')}</code>. Verify that the server is active.
             </p>
           </div>
         )}

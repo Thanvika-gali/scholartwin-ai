@@ -42,11 +42,29 @@ public class DocumentController {
             @RequestParam("file") MultipartFile file,
             @RequestParam(value = "folderId", required = false) Long folderId,
             @RequestParam(value = "parentDocumentId", required = false) Long parentDocumentId,
-            @RequestParam(value = "allowDuplicate", required = false, defaultValue = "false") Boolean allowDuplicate
+            @RequestParam(value = "allowDuplicate", required = false, defaultValue = "false") Boolean allowDuplicate,
+            @RequestParam(value = "async", required = false, defaultValue = "false") Boolean async,
+            @RequestParam(value = "semesterId", required = false) Long semesterId,
+            @RequestParam(value = "subjectId", required = false) Long subjectId,
+            @RequestParam(value = "topicId", required = false) Long topicId
     ) {
         User user = userService.getByEmail(authentication.getName());
-        DocumentResponse response = documentService.uploadDocument(user, file, folderId, parentDocumentId, allowDuplicate);
+        DocumentResponse response = documentService.uploadDocument(user, file, folderId, parentDocumentId, allowDuplicate, async, semesterId, subjectId, topicId);
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
+    }
+
+    @PutMapping("/{id}/academic-association")
+    public ResponseEntity<DocumentResponse> updateAcademicAssociation(
+            Authentication authentication,
+            @PathVariable Long id,
+            @RequestBody java.util.Map<String, Long> payload
+    ) {
+        User user = userService.getByEmail(authentication.getName());
+        Long semesterId = payload.get("semesterId");
+        Long subjectId = payload.get("subjectId");
+        Long topicId = payload.get("topicId");
+        DocumentResponse response = documentService.updateAcademicAssociation(user, id, semesterId, subjectId, topicId);
+        return ResponseEntity.ok(response);
     }
 
     @PostMapping(value = "/check-duplicate", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)

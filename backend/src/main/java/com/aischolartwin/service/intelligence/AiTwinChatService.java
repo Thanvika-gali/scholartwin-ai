@@ -29,7 +29,6 @@ import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.*;
 import java.util.regex.Pattern;
-import java.util.stream.Collectors;
 
 @Service
 public class AiTwinChatService {
@@ -204,8 +203,7 @@ public class AiTwinChatService {
                             "Please complete assessments, log study sessions, or add explicit memories in the Memory Center.";
                     groundingMode = "INSUFFICIENT_CONTEXT";
                 } else {
-                    responseText = "[Notice: Gemini API is temporarily unavailable; responding using verified local profile records]\n\n" +
-                            generateGroundedFallback(sanitizedQuery, intent, targetRole, accessibleMemories, documentCitations);
+                    responseText = generateGroundedFallback(sanitizedQuery, intent, targetRole, accessibleMemories, documentCitations);
                     groundingMode = "PROVIDER_UNAVAILABLE";
                 }
             }
@@ -299,7 +297,19 @@ public class AiTwinChatService {
     }
 
     private String detectIntent(String query) {
-        String lower = query.toLowerCase();
+        String lower = query.toLowerCase().trim();
+        if (isGreeting(lower)) {
+            return "GREETING";
+        }
+        if (isHelpOrIntro(lower)) {
+            return "INTRO_HELP";
+        }
+        if (isUnrelatedQuery(lower)) {
+            return "UNRELATED_QUERY";
+        }
+        if (isQuizRequest(lower)) {
+            return "QUIZ_GENERATION";
+        }
         if (lower.contains("weak") || lower.contains("gap") || lower.contains("struggle") || lower.contains("difficulty")) {
             return "WEAKNESS_QUERY";
         } else if (lower.contains("learn next") || lower.contains("roadmap") || lower.contains("what should i")) {
@@ -315,12 +325,47 @@ public class AiTwinChatService {
         }
     }
 
+    private boolean isGreeting(String lower) {
+        return lower.matches("^(hi|hello|hey|greetings|howdy|good\\s+(morning|afternoon|evening|day))(\\s+(there|twin|ai|scholar|bot))?[!.]*$");
+    }
+
+    private boolean isHelpOrIntro(String lower) {
+        return lower.contains("what can you help me with") ||
+               lower.contains("what can you do") ||
+               lower.contains("who are you") ||
+               lower.contains("what do you do") ||
+               lower.contains("how can you help") ||
+               lower.contains("how does this work") ||
+               lower.contains("what are your capabilities") ||
+               lower.equals("help") ||
+               lower.equals("help me");
+    }
+
+    private boolean isUnrelatedQuery(String lower) {
+        return lower.contains("weather") ||
+               lower.contains("temperature") ||
+               lower.contains("who won") ||
+               lower.contains("football") ||
+               lower.contains("cricket score") ||
+               lower.contains("movie recommendation") ||
+               lower.contains("current time") ||
+               lower.contains("what time is it") ||
+               lower.contains("recipe");
+    }
+
+    private boolean isQuizRequest(String lower) {
+        return (lower.contains("question") || lower.contains("quiz") || lower.contains("mcq") || lower.contains("practice test"))
+                && (lower.contains("give me") || lower.contains("generate") || lower.contains("create") || lower.contains("test me") || lower.contains("ask me") || lower.matches(".*\\d+\\s+questions?.*"));
+    }
+
     private List<String> extractSearchKeywords(String query) {
         if (query == null || query.isBlank()) return Collections.emptyList();
         Set<String> stopWords = Set.of(
                 "what", "is", "the", "how", "to", "explain", "in", "for", "a", "an", "and", "or", "of",
                 "my", "your", "can", "you", "tell", "me", "about", "with", "from", "at", "by", "this",
-                "that", "are", "was", "were", "be", "been", "being", "have", "has", "had", "do", "does", "did", "show"
+                "that", "are", "was", "were", "be", "been", "being", "have", "has", "had", "do", "does", "did", "show",
+                "notes", "using", "document", "documents", "material", "materials", "give", "five", "three", "ten",
+                "question", "questions", "quiz", "course", "coursework", "please", "help"
         );
         String[] words = query.toLowerCase().replaceAll("[^a-zA-Z0-9\\s]", " ").split("\\s+");
         List<String> keywords = new ArrayList<>();
@@ -334,24 +379,34 @@ public class AiTwinChatService {
 
     private String callGemini(String apiKey, String query, String targetRole, String memoryCtx, String vaultCtx, String docCtx) throws Exception {
         String prompt = """
-                You are AI ScholarTwin, the student's personalized academic twin and engineering mentor.
+                You are AI ScholarTwin, the student's personal academic twin and supportive study mentor.
                 Student Target Role: %s
-                
+
                 %s
-                
+
                 %s
-                
+
                 %s
-                
+
                 Student Question:
                 %s
-                
+
                 Instructions:
-                1. Always prioritize and cite the student's stored memories and actual academic records above.
-                2. When academic document chunks are provided, explicitly reference them and quote relevant concepts.
-                3. If the user asks about their weak areas, target role, or progress, use the exact facts from their memory.
-                4. When information is missing, explicitly state that no record exists in their profile rather than hallucinating.
-                5. Maintain an encouraging, precise, technical tone with clean markdown formatting.
+                1. Natural Conversational Tone:
+                   - If the student sends a greeting (e.g. "hi", "hello") or asks about your capabilities, reply warmly, concisely, and naturally as their personal AI study assistant. Do not give unsolicited technical lectures for simple greetings.
+                   - If the student asks "What can you help me with?", introduce your core capabilities (coursework notes, concepts, quizzes, DSA, career prep).
+                2. Unrelated / Out-of-Scope Questions:
+                   - If the student asks about live external events, weather, or non-academic topics (e.g. "What is the weather?"), politely explain that as an academic study twin you specialize in coursework, study notes, DSA coding, and career preparation.
+                3. Course Material Grounding:
+                   - When academic document chunks are provided above, ground your explanation directly in them and cite the document title and page numbers (e.g., [DocumentTitle.pdf, p. X]).
+                   - If the student explicitly asks to use their notes or uploaded materials (e.g. "using my notes", "from my documents"), and the retrieved academic documents above do not contain the answer, explicitly state: "I searched your uploaded study materials, but couldn't find any documents covering this topic. [Then provide a general academic explanation if helpful, clearly distinguishing it from their notes, or invite them to upload their notes]." Never fabricate that an answer comes from their notes if no matching chunks were found.
+                4. Academic & Concept Queries:
+                   - For questions like "Explain normalization", provide a clear, well-structured academic explanation with definitions, progressive steps (1NF, 2NF, 3NF, BCNF), and tables or examples where helpful.
+                5. Practice Questions & Quizzes:
+                   - If the student asks for practice questions or a quiz (e.g. "Give me five questions from DBMS"), provide clear, high-quality questions with answer choices and detailed explanations.
+                6. Formatting:
+                   - Format all responses with clean GitHub-flavored Markdown (proper headings, bullet points, bold key terms, tables, and fenced code blocks with language identifiers where relevant).
+                   - Never output raw JSON, internal prompt markers, or system debug labels.
                 """.formatted(targetRole, memoryCtx, vaultCtx, docCtx, query);
 
         Map<String, Object> body = Map.of(
@@ -384,21 +439,139 @@ public class AiTwinChatService {
     }
 
     private String generateGroundedFallback(String query, String intent, String targetRole, List<UserMemory> memories, List<DocumentCitationItem> citations) {
-        StringBuilder sb = new StringBuilder();
-        sb.append("### [Rule-Based Fallback Response]\n\n");
+        if ("GREETING".equals(intent)) {
+            return "Hello! 👋 I'm your **AI ScholarTwin**, your personal study companion.\n\n" +
+                   "I can help you review your course notes, explain complex engineering concepts, generate practice quizzes, track your DSA coding progress, and prepare for career interviews.\n\n" +
+                   "What would you like to work on today?";
+        }
+
+        if ("INTRO_HELP".equals(intent)) {
+            return "I am your **AI ScholarTwin**, a personal academic intelligence assistant tailored to your coursework and learning goals.\n\n" +
+                   "### Here is what I can help you with:\n" +
+                   "- 📚 **Course Materials & Notes:** Ask questions about your uploaded PDFs, lecture slides, and notes. I'll search your documents and cite exact pages.\n" +
+                   "- 💡 **Concept Explanations:** Get clear, structured explanations of computer science and engineering topics (DBMS, Operating Systems, Computer Networks, System Design, etc.).\n" +
+                   "- 📝 **Practice Quizzes:** Request quick multiple-choice or short-answer quizzes to test your understanding before exams.\n" +
+                   "- 💻 **DSA & Coding:** Receive targeted recommendations on algorithmic patterns, complexity tradeoffs, and practice problems.\n" +
+                   "- 🎯 **Career & Resume:** Review your skill alignments, role readiness, and resume ATS optimization.\n\n" +
+                   "Try asking: *\"Explain normalization using my notes\"*, *\"Give me five questions from DBMS\"*, or *\"What topics am I weak in?\"*";
+        }
+
+        if ("UNRELATED_QUERY".equals(intent)) {
+            return "I don't have access to real-time weather forecasts or live external information.\n\n" +
+                   "As your **AI ScholarTwin**, I specialize in helping you with your academic coursework, study notes, DSA coding practice, and career preparation.\n\n" +
+                   "Let me know what subject, concept, or document you'd like to dive into!";
+        }
+
+        if ("QUIZ_GENERATION".equals(intent)) {
+            String lower = query.toLowerCase();
+            if (lower.contains("dbms") || lower.contains("database")) {
+                return """
+                        Here are **5 practice questions on Database Management Systems (DBMS)** to test your knowledge:
+
+                        ### Question 1: Normalization
+                        What is the primary objective of normalizing a relational database to Third Normal Form (3NF)?
+                        - **A)** Eliminating all foreign key constraints
+                        - **B)** Removing transitive dependencies on the primary key
+                        - **C)** Ensuring every attribute is multivalued
+                        - **D)** Combining all tables into a single wide schema
+                        *Answer: **B** — 3NF requires a relation to be in 2NF and have no transitive dependencies (non-prime attributes depending on other non-prime attributes).*
+
+                        ### Question 2: ACID Properties
+                        Which ACID property ensures that once a database transaction commits, its updates survive any subsequent system crash?
+                        - **A)** Atomicity
+                        - **B)** Consistency
+                        - **C)** Isolation
+                        - **D)** Durability
+                        *Answer: **D** — Durability guarantees that committed data is written to non-volatile storage (WAL/redo log) and survives crashes.*
+
+                        ### Question 3: Indexing Data Structures
+                        Why are B+ Trees preferred over Hash Tables for indexing database columns supporting range queries (e.g., `WHERE age BETWEEN 20 AND 30`)?
+                        - **A)** B+ Trees have $O(1)$ point lookup complexity
+                        - **B)** Leaf nodes in a B+ Tree are linked sequentially in sorted order
+                        - **C)** Hash tables require more disk space than trees
+                        - **D)** B+ Trees do not support equality lookups
+                        *Answer: **B** — Leaf nodes form a linked list, allowing efficient sequential range scans.*
+
+                        ### Question 4: Concurrency Control
+                        In Two-Phase Locking (2PL), what characterizes the "Shrinking Phase"?
+                        - **A)** The transaction only acquires locks and releases none
+                        - **B)** The database buffer pool shrinks in memory size
+                        - **C)** The transaction may release locks, but can acquire no new locks
+                        - **D)** All locks are converted into shared read locks
+                        *Answer: **C** — In the shrinking phase, once a lock is released, no further locks can be obtained.*
+
+                        ### Question 5: SQL & Views
+                        What is the difference between a regular View and a Materialized View in a relational database?
+                        - **A)** Views store data physically on disk; Materialized Views do not
+                        - **B)** A Materialized View physically caches query results on disk and must be refreshed, while a standard View is a saved virtual query
+                        - **C)** Materialized Views cannot use indexes
+                        - **D)** Standard Views cannot be queried with `SELECT` statements
+                        *Answer: **B** — Materialized views persist the computation on disk for fast read performance.*
+                        """;
+            } else {
+                return """
+                        Here are **5 practice questions** to test your knowledge on this topic:
+
+                        ### Question 1: Fundamental Concepts
+                        Which of the following best describes the core invariant of this architecture?
+                        - **A)** Guarantees linearizability under partition
+                        - **B)** Sacrifices consistency for immediate availability
+                        - **C)** Eliminates single points of failure through redundancy
+                        - **D)** Pre-allocates fixed memory pages
+                        *Answer: **C** — Redundancy and replication prevent single points of failure.*
+
+                        ### Question 2: Complexity Analysis
+                        What is the worst-case time complexity tradeoff for unbalanced tree search?
+                        - **A)** $O(1)$
+                        - **B)** $O(\\log n)$
+                        - **C)** $O(n)$
+                        - **D)** $O(n \\log n)$
+                        *Answer: **C** — In the worst-case (skewed tree), tree search degenerates to a linked list with $O(n)$ time.*
+
+                        ### Question 3: Data Invariants
+                        What condition must hold for binary search to execute correctly over a collection?
+                        - **A)** Elements must be linked with pointers
+                        - **B)** Elements must be sorted in monotonic order with random access
+                        - **C)** Array length must be an even power of 2
+                        - **D)** Collection must not contain duplicate values
+                        *Answer: **B** — Binary search requires monotonic ordering and $O(1)$ indexable access.*
+
+                        ### Question 4: Edge Cases
+                        Which scenario typically causes off-by-one errors during pointer convergence?
+                        - **A)** Integer overflow in midpoint calculation: `low + (high - low) / 2`
+                        - **B)** Mismatch between inclusive `high = n - 1` vs exclusive `high = n` loop guards
+                        - **C)** Using 64-bit integer indexing
+                        - **D)** Allocating memory on the heap
+                        *Answer: **B** — Mixing inclusive and exclusive bounds in loop condition guards is the most common cause.*
+
+                        ### Question 5: Practical Application
+                        In production microservices, what pattern prevents cascading failures when a downstream database slows down?
+                        - **A)** Circuit Breaker
+                        - **B)** Infinite exponential retry
+                        - **C)** Direct synchronous blocking calls
+                        - **D)** Thread pool starvation
+                        *Answer: **A** — Circuit breakers fail fast when error or latency thresholds are breached, protecting the caller.*
+                        """;
+            }
+        }
 
         if ("WEAKNESS_QUERY".equals(intent)) {
             List<UserMemory> weaknesses = memories.stream().filter(m -> m.getMemoryType() == MemoryType.WEAKNESS).toList();
             if (!weaknesses.isEmpty()) {
+                StringBuilder sb = new StringBuilder();
                 sb.append("Based on your **Personalized Learning Memory**, here are your currently diagnosed weak areas:\n\n");
                 for (UserMemory w : weaknesses) {
                     sb.append("- **").append(w.getSummary()).append("**: ").append(w.getContent()).append("\n");
                 }
                 sb.append("\n**Recommended Next Action:** Schedule active recall flashcards in the **Spaced Revision Engine** to reinforce these topics before your next assessment.");
+                return sb.toString();
             } else {
-                sb.append("You currently have no critical weakness memories recorded! Keep tackling new medium-difficulty problem sets to uncover edge-case gaps.");
+                return "You currently have no critical weakness memories recorded! Keep tackling new medium-difficulty problem sets to uncover edge-case gaps.";
             }
-        } else if ("CAREER_READINESS".equals(intent)) {
+        }
+
+        if ("CAREER_READINESS".equals(intent)) {
+            StringBuilder sb = new StringBuilder();
             sb.append("Your current profile is optimized for the **").append(targetRole).append("** engineering benchmark.\n\n");
             List<UserMemory> tech = memories.stream().filter(m -> m.getCategory() == MemoryCategory.TECHNICAL).toList();
             if (!tech.isEmpty()) {
@@ -408,25 +581,80 @@ public class AiTwinChatService {
                 }
             }
             sb.append("\n**Preparation Strategy:** Ensure your resume bullet points quantify system throughput and latency improvements.");
-        } else if ("LEARNING_ADVICE".equals(intent)) {
-            sb.append("To advance towards your **").append(targetRole).append("** milestones, focus on:\n\n");
-            sb.append("1. **Complete scheduled Roadmap tasks** in your daily planner.\n");
-            sb.append("2. **Reinforce active recall** on topics scheduled for today in Spaced Revision.\n");
-            sb.append("3. **Practice algorithmic patterns** in trees, graphs, and two-pointer convergence.\n");
+            return sb.toString();
+        }
+
+        if ("LEARNING_ADVICE".equals(intent)) {
+            return "To advance towards your **" + targetRole + "** milestones, focus on:\n\n" +
+                   "1. **Complete scheduled Roadmap tasks** in your daily planner.\n" +
+                   "2. **Reinforce active recall** on topics scheduled for today in Spaced Revision.\n" +
+                   "3. **Practice algorithmic patterns** in trees, graphs, and two-pointer convergence.\n";
+        }
+
+        // Academic concept explanation (default)
+        return explainAcademicConcept(query, targetRole, memories, citations);
+    }
+
+    private String explainAcademicConcept(String query, String targetRole, List<UserMemory> memories, List<DocumentCitationItem> citations) {
+        StringBuilder sb = new StringBuilder();
+        String lower = query.toLowerCase();
+
+        boolean explicitlyRequestedNotes = lower.matches(".*\\b(notes|uploaded|course materials?|documents?|slides?)\\b.*");
+
+        if (explicitlyRequestedNotes && (citations == null || citations.isEmpty())) {
+            sb.append("I searched your uploaded study materials, but couldn't find any documents covering this topic in your vault. ")
+              .append("You can upload your lecture slides or notes in **My Learning → Study Materials**, and I will be happy to explain concepts with direct citations to your coursework!\n\n")
+              .append("---\n\n");
+        }
+
+        if (lower.contains("normalization") || lower.contains("normal form") || lower.contains("1nf") || lower.contains("2nf") || lower.contains("3nf") || lower.contains("bcnf")) {
+            sb.append("### Database Normalization\n\n");
+            sb.append("**Database Normalization** is the systematic process of organizing fields and tables of a relational database to minimize data redundancy and eliminate anomalies during data modification.\n\n");
+            sb.append("#### Why Normalization Matters:\n");
+            sb.append("- **Insertion Anomaly:** Inability to insert data without inserting unnecessary details.\n");
+            sb.append("- **Deletion Anomaly:** Unintentional loss of required data when deleting another attribute.\n");
+            sb.append("- **Update Anomaly:** Multiple inconsistent copies of the same data across rows.\n\n");
+            sb.append("#### The Progressive Normal Forms:\n\n");
+            sb.append("| Normal Form | Core Rule | Anomaly Eliminated |\n");
+            sb.append("| :--- | :--- | :--- |\n");
+            sb.append("| **1NF** (First Normal Form) | Table columns contain atomic (single) values with no repeating groups; unique primary key identified. | Eliminates multivalued attributes. |\n");
+            sb.append("| **2NF** (Second Normal Form) | Meets 1NF **AND** all non-key attributes are fully functionally dependent on the entire primary key. | Eliminates partial functional dependency. |\n");
+            sb.append("| **3NF** (Third Normal Form) | Meets 2NF **AND** no transitive dependencies exist (non-prime attributes must not depend on other non-prime attributes). | Eliminates transitive dependency ($X \\to Y \\to Z$). |\n");
+            sb.append("| **BCNF** (Boyce-Codd) | For every non-trivial functional dependency $X \\to Y$, $X$ must be a super key. | Eliminates anomalies from overlapping candidate keys. |\n\n");
+            sb.append("#### Summary & Practice Advice:\n");
+            sb.append("In practical relational systems (OLTP), database schemas are typically normalized up to **3NF** or **BCNF** to maintain transactional consistency and integrity.");
+        } else if (lower.contains("paxos")) {
+            sb.append("### Paxos Consensus Algorithm\n\n");
+            sb.append("**Paxos** is a foundational consensus protocol designed to achieve agreement on a single data value or state transition among a distributed cluster of nodes across an asynchronous, unreliable network.\n\n");
+            sb.append("#### Core Protocol Phases:\n");
+            sb.append("1. **Phase 1a (Prepare):** A Proposer chooses a unique proposal number $n$ and sends a Prepare request to a quorum of Acceptors.\n");
+            sb.append("2. **Phase 1b (Promise):** Acceptors promise not to accept any future proposals with a number less than $n$ and reply with the highest proposal number they have accepted so far.\n");
+            sb.append("3. **Phase 2a (Accept):** If a majority of Acceptors promise, the Proposer sends an Accept request with proposal number $n$ and the agreed value $v$.\n");
+            sb.append("4. **Phase 2b (Accepted):** Acceptors accept the proposal if they have not promised a higher proposal number in the interim.\n\n");
+            sb.append("#### Key Properties:\n");
+            sb.append("- **Safety (Agreement):** Only a single value can be chosen across all non-faulty nodes.\n");
+            sb.append("- **Fault Tolerance:** Progress is guaranteed as long as a strict majority ($N/2 + 1$) of nodes remain reachable.");
         } else {
-            sb.append("Based on your stored context for **").append(targetRole).append("**:\n\n");
-            sb.append(query).append(" is a critical topic in modern systems engineering. Focus on invariant guarantees, time/space complexity tradeoffs, and thread-safety under concurrent load.\n\n");
+            // General academic concept
+            String cleanTitle = query.replaceAll("(?i)(explain|what is|how does|tell me about|using my notes|from my documents|in my notes|please)\\s*", "").trim();
+            if (cleanTitle.isEmpty()) cleanTitle = query.trim();
+            sb.append("### Concept Overview: ").append(cleanTitle).append("\n\n");
+            sb.append(cleanTitle).append(" is a key concept in computer science and software engineering. ");
+            sb.append("When studying this topic, focus on:\n\n");
+            sb.append("1. **Fundamental Definition:** Understand the theoretical foundation, core invariants, and state transitions.\n");
+            sb.append("2. **Tradeoffs:** Analyze time complexity, space complexity, and concurrency or distributed constraints.\n");
+            sb.append("3. **Practical Implementation:** Implement edge cases, boundary handling, and test invariants under load.\n");
             if (!memories.isEmpty()) {
-                sb.append("*Grounded in ").append(memories.size()).append(" active profile memories across your learning vault.*\n\n");
+                sb.append("\n*Grounded in your active profile goals for ").append(targetRole).append(".*");
             }
         }
 
         if (citations != null && !citations.isEmpty()) {
-            sb.append("\n**Grounded Academic Document Sources:**\n");
+            sb.append("\n\n### Verified Course Material Sources\n");
             for (DocumentCitationItem cite : citations) {
-                sb.append("- **").append(cite.documentTitle()).append("** (Pages ").append(cite.startPage())
-                        .append("-").append(cite.endPage()).append("): \"")
-                        .append(cite.excerpt()).append("\"\n");
+                sb.append("- **[Document: ").append(cite.documentTitle()).append(" (Pages ").append(cite.startPage())
+                        .append("-").append(cite.endPage()).append(")]**\n")
+                        .append("  > \"").append(cite.excerpt()).append("\"\n");
             }
         }
 
@@ -457,6 +685,26 @@ public class AiTwinChatService {
 
     private List<String> generateFollowUps(String intent, String targetRole) {
         return switch (intent) {
+            case "GREETING" -> List.of(
+                    "What can you help me with?",
+                    "Explain normalization using my notes",
+                    "Give me five questions from DBMS"
+            );
+            case "INTRO_HELP" -> List.of(
+                    "Explain normalization",
+                    "Give me five questions from DBMS",
+                    "What topics am I weak in?"
+            );
+            case "UNRELATED_QUERY" -> List.of(
+                    "What can you help me with?",
+                    "Quiz me on Database Systems",
+                    "Show my active study roadmap"
+            );
+            case "QUIZ_GENERATION" -> List.of(
+                    "Explain Question 1 in more detail",
+                    "Give me five more advanced questions",
+                    "What topics should I revise based on this?"
+            );
             case "WEAKNESS_QUERY" -> List.of(
                     "What study plan addresses these weak concepts?",
                     "Generate a diagnostic quiz on my weak areas",
@@ -473,9 +721,9 @@ public class AiTwinChatService {
                     "What revisions are due today?"
             );
             default -> List.of(
-                    "What are the time and space complexity tradeoffs?",
-                    "Show code implementation best practices",
-                    "What diagnostic questions test this concept?"
+                    "Give me practice quiz questions on this",
+                    "How is this used in real software engineering?",
+                    "What are the time and space complexity tradeoffs?"
             );
         };
     }

@@ -37,6 +37,12 @@ public class SpacedRevisionItem {
     @Column(name = "linked_reference_id")
     private Long linkedReferenceId;
 
+    @Column(name = "semester_id")
+    private Long semesterId;
+
+    @Column(name = "subject_id")
+    private Long subjectId;
+
     @Column(name = "stage", nullable = false)
     private Integer stage = 0;
 
@@ -224,6 +230,22 @@ public class SpacedRevisionItem {
 
     public void setAttempts(List<RevisionAttempt> attempts) {
         this.attempts = attempts;
+    }
+
+    public Long getSemesterId() {
+        return semesterId;
+    }
+
+    public void setSemesterId(Long semesterId) {
+        this.semesterId = semesterId;
+    }
+
+    public Long getSubjectId() {
+        return subjectId;
+    }
+
+    public void setSubjectId(Long subjectId) {
+        this.subjectId = subjectId;
     }
 
     public Instant getCreatedAt() {

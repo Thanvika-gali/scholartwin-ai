@@ -93,7 +93,7 @@ export function AuthProvider({ children }) {
       const userData = await fetchProfileApi();
       setUser(userData);
       return userData;
-    } catch (_) {
+    } catch {
       return null;
     }
   }, []);

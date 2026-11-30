@@ -6,6 +6,10 @@ import {
   formatStudyTime,
   calculateReadinessTier,
   isFatiguedAllocation,
+  validateSemesterNumber,
+  validateSubjectCode,
+  calculateSemesterStats,
+  filterAcademicMaterials,
 } from './learningValidation';
 
 describe('Milestone 8 Learning Engine Utilities', () => {
@@ -72,6 +76,60 @@ describe('Milestone 8 Learning Engine Utilities', () => {
       expect(isFatiguedAllocation(60, 60)).toBe(false);
       expect(isFatiguedAllocation(45, 60)).toBe(false);
       expect(isFatiguedAllocation(60, 0)).toBe(false);
+    });
+  });
+
+  describe('Academic Hierarchy Validators & Aggregations', () => {
+    it('validates semester numbers between 1 and 16', () => {
+      expect(validateSemesterNumber(1).valid).toBe(true);
+      expect(validateSemesterNumber('4').valid).toBe(true);
+      expect(validateSemesterNumber(16).valid).toBe(true);
+      expect(validateSemesterNumber(0).valid).toBe(false);
+      expect(validateSemesterNumber(17).valid).toBe(false);
+      expect(validateSemesterNumber('invalid').valid).toBe(false);
+    });
+
+    it('validates subject codes with max length of 20 chars', () => {
+      expect(validateSubjectCode('CS301').valid).toBe(true);
+      expect(validateSubjectCode('CS-301-ADV').valid).toBe(true);
+      expect(validateSubjectCode('').valid).toBe(true);
+      expect(validateSubjectCode('A'.repeat(21)).valid).toBe(false);
+    });
+
+    it('accurately aggregates semester statistics', () => {
+      const mockSubjects = [
+        { id: 101, credits: 4, topics: [{ id: 1 }, { id: 2 }] },
+        { id: 102, credits: 3, topics: [{ id: 3 }] },
+      ];
+      const mockVault = [
+        { id: 'v1', subjectId: 101 },
+        { id: 'v2', subjectId: 101 },
+        { id: 'v3', subjectId: 999 }, // other subject
+      ];
+      const mockAssessments = [
+        { id: 'a1', subjectId: 101 },
+        { id: 'a2', subjectId: 102 },
+      ];
+
+      const stats = calculateSemesterStats(mockSubjects, mockVault, mockAssessments);
+      expect(stats.totalSubjects).toBe(2);
+      expect(stats.totalCredits).toBe(7);
+      expect(stats.totalTopics).toBe(3);
+      expect(stats.totalMaterials).toBe(2);
+      expect(stats.totalQuizzes).toBe(2);
+    });
+
+    it('filters academic materials by semester and subject cleanly', () => {
+      const items = [
+        { id: 1, semesterId: 'sem1', subjectId: 'sub1' },
+        { id: 2, semesterId: 'sem1', subjectId: 'sub2' },
+        { id: 3, semesterId: 'sem2', subjectId: 'sub3' },
+      ];
+
+      expect(filterAcademicMaterials(items, 'all', 'all')).toHaveLength(3);
+      expect(filterAcademicMaterials(items, 'sem1', 'all')).toHaveLength(2);
+      expect(filterAcademicMaterials(items, 'sem1', 'sub1')).toHaveLength(1);
+      expect(filterAcademicMaterials(items, 'sem2', 'sub1')).toHaveLength(0);
     });
   });
 });

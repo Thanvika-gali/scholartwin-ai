@@ -4,12 +4,14 @@
  */
 
 const TOKEN_KEY = 'scholartwin_token';
-const API_PREFIX = (typeof import.meta !== 'undefined' && import.meta.env && import.meta.env.VITE_API_BASE_URL) || '';
+const rawPrefix = (typeof import.meta !== 'undefined' && import.meta.env && (import.meta.env.VITE_API_BASE_URL || import.meta.env.VITE_API_URL)) || '';
+const API_PREFIX = rawPrefix ? String(rawPrefix).replace(/\/+$/, '') : '';
 
 export function resolveUrl(endpoint) {
   if (!endpoint) return '';
   if (endpoint.startsWith('http://') || endpoint.startsWith('https://')) return endpoint;
-  return API_PREFIX ? `${API_PREFIX}${endpoint}` : endpoint;
+  const path = endpoint.startsWith('/') ? endpoint : `/${endpoint}`;
+  return API_PREFIX ? `${API_PREFIX}${path}` : path;
 }
 
 export function getStoredToken() {
@@ -321,17 +323,38 @@ export async function uploadDocumentApi(file, onProgress, options = {}) {
   if (options.allowDuplicate != null) {
     formData.append('allowDuplicate', options.allowDuplicate);
   }
+  if (options.semesterId != null && options.semesterId !== '' && options.semesterId !== 'all') {
+    formData.append('semesterId', options.semesterId);
+  }
+  if (options.subjectId != null && options.subjectId !== '' && options.subjectId !== 'all') {
+    formData.append('subjectId', options.subjectId);
+  }
+  if (options.topicId != null && options.topicId !== '' && options.topicId !== 'all') {
+    formData.append('topicId', options.topicId);
+  }
 
-  if (onProgress) {
+  // Support asynchronous background processing (defaults to true for snappy responsive uploads)
+  const isAsync = options.async !== undefined ? options.async : true;
+  formData.append('async', isAsync);
+
+  if (onProgress || options.abortSignal || options.onCancelRef) {
     return new Promise((resolve, reject) => {
       const xhr = new XMLHttpRequest();
-      xhr.open('POST', '/api/documents');
+      xhr.open('POST', resolveUrl('/api/documents'));
       if (token) {
         xhr.setRequestHeader('Authorization', `Bearer ${token}`);
       }
 
+      if (options.onCancelRef) {
+        options.onCancelRef.current = () => xhr.abort();
+      }
+
+      if (options.abortSignal) {
+        options.abortSignal.addEventListener('abort', () => xhr.abort());
+      }
+
       xhr.upload.onprogress = (e) => {
-        if (e.lengthComputable) {
+        if (e.lengthComputable && onProgress) {
           const percent = Math.round((e.loaded / e.total) * 100);
           onProgress(percent);
         }
@@ -347,11 +370,12 @@ export async function uploadDocumentApi(file, onProgress, options = {}) {
             error.status = xhr.status;
             reject(error);
           }
-        } catch (_) {
+        } catch {
           reject(new Error('Invalid response from server'));
         }
       };
 
+      xhr.onabort = () => reject(new Error('Upload cancelled by user'));
       xhr.onerror = () => reject(new Error('Network error during file upload'));
       xhr.send(formData);
     });
@@ -366,6 +390,7 @@ export async function uploadDocumentApi(file, onProgress, options = {}) {
     method: 'POST',
     headers,
     body: formData,
+    signal: options.abortSignal,
   });
 
   const contentType = response.headers.get('content-type');
@@ -442,7 +467,7 @@ export async function downloadDocumentApi(id, filename) {
     try {
       const errData = await response.json();
       errorMsg = errData.message || errorMsg;
-    } catch (_) {}
+    } catch {}
     throw new Error(errorMsg);
   }
 
@@ -667,7 +692,7 @@ export async function uploadResumeApi(file, title, onProgress) {
             error.status = xhr.status;
             reject(error);
           }
-        } catch (_) {
+        } catch {
           reject(new Error('Invalid response from server'));
         }
       };
@@ -734,7 +759,7 @@ export async function downloadResumeApi(id, filename) {
     try {
       const errData = await response.json();
       errorMsg = errData.message || errorMsg;
-    } catch (_) {}
+    } catch {}
     throw new Error(errorMsg);
   }
 
@@ -984,6 +1009,8 @@ export async function fetchKnowledgeResourcesApi(params = {}) {
   if (params.archivedOnly) query.append('archivedOnly', 'true');
   if (params.search && params.search.trim()) query.append('search', params.search.trim());
   if (params.sortBy) query.append('sortBy', params.sortBy);
+  if (params.semesterId != null && params.semesterId !== '' && params.semesterId !== 'all') query.append('semesterId', params.semesterId);
+  if (params.subjectId != null && params.subjectId !== '' && params.subjectId !== 'all') query.append('subjectId', params.subjectId);
 
   const qs = query.toString();
   return await request(qs ? `/api/knowledge/resources?${qs}` : '/api/knowledge/resources', { method: 'GET' });
@@ -1181,6 +1208,98 @@ export async function regenerateDocumentIntelligenceApi(id) {
 }
 
 // ==========================================
+// SEMESTER & SUBJECT ACADEMIC WORKSPACE APIs
+// ==========================================
+
+export async function fetchSemestersApi() {
+  return await request('/api/learning/semesters', { method: 'GET' });
+}
+
+export async function fetchSemesterDetailApi(id) {
+  return await request(`/api/learning/semesters/${id}`, { method: 'GET' });
+}
+
+export async function createSemesterApi(payload) {
+  return await request('/api/learning/semesters', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function updateSemesterApi(id, payload) {
+  return await request(`/api/learning/semesters/${id}`, {
+    method: 'PUT',
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function deleteSemesterApi(id) {
+  return await request(`/api/learning/semesters/${id}`, { method: 'DELETE' });
+}
+
+export async function setCurrentSemesterApi(id) {
+  return await request(`/api/learning/semesters/${id}/current`, { method: 'PUT' });
+}
+
+export async function fetchSubjectsApi(param = null) {
+  let semId = null;
+  if (param && typeof param === 'object') {
+    semId = param.semesterId;
+  } else if (param != null) {
+    semId = param;
+  }
+  const query = (semId != null && semId !== '' && semId !== 'all') ? `?semesterId=${encodeURIComponent(semId)}` : '';
+  return await request(`/api/learning/subjects${query}`, { method: 'GET' });
+}
+
+export async function fetchSubjectDetailApi(id) {
+  return await request(`/api/learning/subjects/${id}`, { method: 'GET' });
+}
+
+export async function createSubjectApi(payload) {
+  return await request('/api/learning/subjects', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function updateSubjectApi(id, payload) {
+  return await request(`/api/learning/subjects/${id}`, {
+    method: 'PUT',
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function deleteSubjectApi(id) {
+  return await request(`/api/learning/subjects/${id}`, { method: 'DELETE' });
+}
+
+export async function createSubjectTopicApi(subjectId, payload) {
+  return await request(`/api/learning/subjects/${subjectId}/topics`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function updateSubjectTopicApi(subjectId, topicId, payload) {
+  return await request(`/api/learning/subjects/${subjectId}/topics/${topicId}`, {
+    method: 'PUT',
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function deleteSubjectTopicApi(subjectId, topicId) {
+  return await request(`/api/learning/subjects/${subjectId}/topics/${topicId}`, { method: 'DELETE' });
+}
+
+export async function associateSubjectMaterialApi(subjectId, payload) {
+  return await request(`/api/learning/subjects/${subjectId}/associate-material`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+// ==========================================
 // MILESTONE 8 — PERSONALIZED LEARNING & REVISION
 // ==========================================
 
@@ -1202,8 +1321,12 @@ export async function fetchLearningGapsApi() {
 }
 
 // --- Learning Roadmaps & Tasks ---
-export async function fetchLearningRoadmapsApi() {
-  return await request('/api/learning/roadmaps', { method: 'GET' });
+export async function fetchLearningRoadmapsApi(params = {}) {
+  const query = new URLSearchParams();
+  if (params.semesterId != null && params.semesterId !== '' && params.semesterId !== 'all') query.append('semesterId', params.semesterId);
+  if (params.subjectId != null && params.subjectId !== '' && params.subjectId !== 'all') query.append('subjectId', params.subjectId);
+  const qs = query.toString() ? `?${query.toString()}` : '';
+  return await request(`/api/learning/roadmaps${qs}`, { method: 'GET' });
 }
 
 export async function createLearningRoadmapApi(payload) {
@@ -1295,8 +1418,12 @@ export async function logStudySessionApi(payload) {
 }
 
 // --- Spaced Revision Center ---
-export async function fetchRevisionQueueApi() {
-  return await request('/api/learning/revisions', { method: 'GET' });
+export async function fetchRevisionQueueApi(params = {}) {
+  const query = new URLSearchParams();
+  if (params.semesterId != null && params.semesterId !== '' && params.semesterId !== 'all') query.append('semesterId', params.semesterId);
+  if (params.subjectId != null && params.subjectId !== '' && params.subjectId !== 'all') query.append('subjectId', params.subjectId);
+  const qs = query.toString() ? `?${query.toString()}` : '';
+  return await request(`/api/learning/revisions${qs}`, { method: 'GET' });
 }
 
 export async function createRevisionItemApi(payload) {
@@ -1318,8 +1445,12 @@ export async function deleteRevisionItemApi(id) {
 }
 
 // --- Assessment & Quiz Engine ---
-export async function fetchAssessmentsApi() {
-  return await request('/api/learning/assessments', { method: 'GET' });
+export async function fetchAssessmentsApi(params = {}) {
+  const query = new URLSearchParams();
+  if (params.semesterId != null && params.semesterId !== '' && params.semesterId !== 'all') query.append('semesterId', params.semesterId);
+  if (params.subjectId != null && params.subjectId !== '' && params.subjectId !== 'all') query.append('subjectId', params.subjectId);
+  const qs = query.toString() ? `?${query.toString()}` : '';
+  return await request(`/api/learning/assessments${qs}`, { method: 'GET' });
 }
 
 export async function generateAssessmentApi(payload) {

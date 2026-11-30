@@ -18,8 +18,14 @@ public class SpacedRevisionDtos {
             Long linkedReferenceId,
             LocalDate scheduledDate,
             String customIntervalSequence,
-            String notes
-    ) {}
+            String notes,
+            Long semesterId,
+            Long subjectId
+    ) {
+        public CreateRevisionItemRequest(String title, RevisionItemType itemType, Long linkedReferenceId, LocalDate scheduledDate, String customIntervalSequence, String notes) {
+            this(title, itemType, linkedReferenceId, scheduledDate, customIntervalSequence, notes, null, null);
+        }
+    }
 
     public record CompleteRevisionRequest(
             RevisionRating rating,
@@ -67,6 +73,8 @@ public class SpacedRevisionDtos {
             Integer consecutiveSuccessCount,
             String notes,
             List<RevisionAttemptResponse> attempts,
+            Long semesterId,
+            Long subjectId,
             Instant createdAt
     ) {
         public static SpacedRevisionResponse fromEntity(SpacedRevisionItem item) {
@@ -88,8 +96,20 @@ public class SpacedRevisionDtos {
                     item.getConsecutiveSuccessCount(),
                     item.getNotes(),
                     attemptDtos,
+                    item.getSemesterId(),
+                    item.getSubjectId(),
                     item.getCreatedAt()
             );
+        }
+
+        public SpacedRevisionResponse(Long id, String title, RevisionItemType itemType, Long linkedReferenceId,
+                                      Integer stage, Integer intervalDays, String customIntervalSequence,
+                                      LocalDate scheduledDate, Instant lastReviewedAt, RevisionStatus status,
+                                      RevisionRating lastRating, Integer consecutiveSuccessCount, String notes,
+                                      List<RevisionAttemptResponse> attempts, Instant createdAt) {
+            this(id, title, itemType, linkedReferenceId, stage, intervalDays, customIntervalSequence,
+                 scheduledDate, lastReviewedAt, status, lastRating, consecutiveSuccessCount, notes,
+                 attempts, null, null, createdAt);
         }
     }
 

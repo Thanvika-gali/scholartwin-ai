@@ -134,6 +134,9 @@ public class KnowledgeItemService {
         item.setFolderId(request.folderId());
         item.setConnectedDocumentId(request.connectedDocumentId());
         item.setConnectedPageNumber(request.connectedPageNumber());
+        item.setSemesterId(request.semesterId());
+        item.setSubjectId(request.subjectId());
+        item.setTopicId(request.topicId());
 
         KnowledgeItem saved = knowledgeItemRepository.save(item);
 
@@ -173,6 +176,15 @@ public class KnowledgeItemService {
         }
         if (request.connectedPageNumber() != null) {
             item.setConnectedPageNumber(request.connectedPageNumber());
+        }
+        if (request.semesterId() != null) {
+            item.setSemesterId(request.semesterId());
+        }
+        if (request.subjectId() != null) {
+            item.setSubjectId(request.subjectId());
+        }
+        if (request.topicId() != null) {
+            item.setTopicId(request.topicId());
         }
 
         KnowledgeItem updated = knowledgeItemRepository.save(item);

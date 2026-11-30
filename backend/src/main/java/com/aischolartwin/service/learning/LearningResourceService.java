@@ -31,6 +31,19 @@ public class LearningResourceService {
 
     @Transactional(readOnly = true)
     public List<LearningResourceDtos.LearningResourceResponse> getResources(User user, String topic, Long taskId) {
+        return getResources(user, topic, taskId, null, null);
+    }
+
+    @Transactional(readOnly = true)
+    public List<LearningResourceDtos.LearningResourceResponse> getResources(User user, String topic, Long taskId, Long semesterId, Long subjectId) {
+        if (subjectId != null) {
+            return associationRepository.findByUserAndSubjectIdOrderByCreatedAtDesc(user, subjectId)
+                    .stream().map(LearningResourceDtos.LearningResourceResponse::fromEntity).toList();
+        }
+        if (semesterId != null) {
+            return associationRepository.findByUserAndSemesterIdOrderByCreatedAtDesc(user, semesterId)
+                    .stream().map(LearningResourceDtos.LearningResourceResponse::fromEntity).toList();
+        }
         if (taskId != null) {
             LearningTask task = taskRepository.findByIdAndUser(taskId, user).orElse(null);
             if (task != null) {
@@ -67,6 +80,15 @@ public class LearningResourceService {
                 request.url(),
                 request.notes()
         );
+        if (request.semesterId() != null) {
+            assoc.setSemesterId(request.semesterId());
+        }
+        if (request.subjectId() != null) {
+            assoc.setSubjectId(request.subjectId());
+        }
+        if (request.topicId() != null) {
+            assoc.setTopicId(request.topicId());
+        }
 
         LearningResourceAssociation saved = associationRepository.save(assoc);
         return LearningResourceDtos.LearningResourceResponse.fromEntity(saved);

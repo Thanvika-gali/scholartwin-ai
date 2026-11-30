@@ -68,19 +68,19 @@ class LearningRoadmapServiceTest {
     @DisplayName("createOrGenerateRoadmap populates structured SDE phases and tasks")
     void createOrGenerateRoadmap_generatesSdePhases() {
         when(roadmapRepository.save(any(LearningRoadmap.class))).thenAnswer(inv -> {
-            LearningRoadmap r = inv.getArgument(0);
+            LearningRoadmap r = inv.getArgument(0, LearningRoadmap.class);
             r.setId(100L);
             return r;
         });
 
         when(phaseRepository.save(any(RoadmapPhase.class))).thenAnswer(inv -> {
-            RoadmapPhase p = inv.getArgument(0);
+            RoadmapPhase p = inv.getArgument(0, RoadmapPhase.class);
             p.setId(200L);
             return p;
         });
 
         when(taskRepository.save(any(LearningTask.class))).thenAnswer(inv -> {
-            LearningTask t = inv.getArgument(0);
+            LearningTask t = inv.getArgument(0, LearningTask.class);
             t.setId(300L);
             return t;
         });
@@ -122,7 +122,7 @@ class LearningRoadmapServiceTest {
         task.setId(70L);
 
         when(taskRepository.findByIdAndUser(70L, testUser)).thenReturn(Optional.of(task));
-        when(taskRepository.save(any(LearningTask.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(taskRepository.save(any(LearningTask.class))).thenAnswer(inv -> inv.getArgument(0, LearningTask.class));
 
         RoadmapDtos.UpdateTaskStatusRequest request = new RoadmapDtos.UpdateTaskStatusRequest(TaskStatus.COMPLETED, 55);
 

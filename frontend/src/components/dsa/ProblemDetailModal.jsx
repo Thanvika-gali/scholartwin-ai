@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import Modal from '../ui/Modal';
 import Button from '../ui/Button';
-import Badge from '../ui/Badge';
 
 export default function ProblemDetailModal({
   isOpen,

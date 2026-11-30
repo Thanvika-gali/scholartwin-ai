@@ -2,8 +2,6 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '../components/ui/Card';
 import Button from '../components/ui/Button';
-import Input from '../components/ui/Input';
-import Badge from '../components/ui/Badge';
 import EmptyState from '../components/ui/EmptyState';
 import AddEditProblemModal from '../components/dsa/AddEditProblemModal';
 import ProblemDetailModal from '../components/dsa/ProblemDetailModal';
@@ -29,14 +27,22 @@ import {
 } from '../services/api';
 import {
   DSA_TOPICS,
-  DSA_PLATFORMS,
   DSA_DIFFICULTIES,
   DSA_STATUSES,
 } from '../constants/dsaConstants';
 
 export default function DsaTrackerPage() {
   const [searchParams, setSearchParams] = useSearchParams();
-  const currentTab = searchParams.get('tab') || 'dashboard';
+  const rawTab = searchParams.get('tab') || 'problems';
+  // Map legacy tabs
+  const resolveTab = (tab) => {
+    if (tab === 'dashboard') return 'analytics';
+    if (tab === 'topics') return 'problems';
+    if (tab === 'revisions') return 'revisions';
+    if (tab === 'analytics') return 'analytics';
+    return 'problems';
+  };
+  const currentTab = resolveTab(rawTab);
 
   const setTab = (tab) => {
     setSearchParams({ tab });
@@ -44,7 +50,7 @@ export default function DsaTrackerPage() {
 
   // Global State
   const [dashboardData, setDashboardData] = useState(null);
-  const [loadingDashboard, setLoadingDashboard] = useState(true);
+  const [_loadingDashboard, setLoadingDashboard] = useState(true);
 
   // Problems List State
   const [problemsPage, setProblemsPage] = useState({ content: [], totalElements: 0, totalPages: 0, number: 0 });
@@ -82,7 +88,7 @@ export default function DsaTrackerPage() {
   // Analytics State
   const [difficultyAnalytics, setDifficultyAnalytics] = useState(null);
   const [activityTimeline, setActivityTimeline] = useState([]);
-  const [loadingAnalytics, setLoadingAnalytics] = useState(false);
+  const [_loadingAnalytics, setLoadingAnalytics] = useState(false);
 
   // Modals
   const [isAddEditOpen, setIsAddEditOpen] = useState(false);
@@ -430,15 +436,13 @@ export default function DsaTrackerPage() {
       {/* Navigation Tabs */}
       <div className="flex border-b border-border-default gap-2 overflow-x-auto pb-px">
         {[
-          { id: 'dashboard', label: 'Dashboard & Streaks' },
-          { id: 'problems', label: 'All Problems' },
-          { id: 'topics', label: 'Topic Mastery' },
+          { id: 'problems', label: 'Problems by Topic' },
           {
             id: 'revisions',
             label: 'Revision Queue',
             badge: revisionsQueue?.totalPendingCount > 0 ? revisionsQueue.totalPendingCount : null,
           },
-          { id: 'analytics', label: 'Visual Analytics' },
+          { id: 'analytics', label: 'Practice Analytics' },
         ].map((tab) => {
           const isActive = currentTab === tab.id;
           return (
@@ -724,6 +728,35 @@ export default function DsaTrackerPage() {
          ========================================================================= */}
       {currentTab === 'problems' && (
         <div className="space-y-4">
+          {/* Topic Selector Pills for Instant 1-Click Topic Navigation */}
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-1.5 scrollbar-thin">
+            <button
+              type="button"
+              onClick={() => setProblemFilters({ ...problemFilters, topic: '', page: 0 })}
+              className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all cursor-pointer ${
+                !problemFilters.topic
+                  ? 'bg-brand-teal text-white shadow-xs font-bold'
+                  : 'bg-bg-surface border border-border-default text-text-secondary hover:text-text-primary hover:border-brand-teal/40'
+              }`}
+            >
+              All Topics
+            </button>
+            {DSA_TOPICS.map((topic) => (
+              <button
+                key={topic}
+                type="button"
+                onClick={() => setProblemFilters({ ...problemFilters, topic, page: 0 })}
+                className={`px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all cursor-pointer ${
+                  problemFilters.topic === topic
+                    ? 'bg-brand-teal text-white shadow-xs font-bold'
+                    : 'bg-bg-surface border border-border-default text-text-secondary hover:text-text-primary hover:border-brand-teal/40'
+                }`}
+              >
+                {topic}
+              </button>
+            ))}
+          </div>
+
           {/* Filter Bar */}
           <Card>
             <CardContent className="p-4 space-y-3">

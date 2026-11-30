@@ -35,7 +35,19 @@ public class LearningRoadmapService {
 
     @Transactional(readOnly = true)
     public List<RoadmapDtos.LearningRoadmapResponse> getRoadmaps(User user) {
-        List<LearningRoadmap> roadmaps = roadmapRepository.findByUserOrderByCreatedAtDesc(user);
+        return getRoadmaps(user, null, null);
+    }
+
+    @Transactional(readOnly = true)
+    public List<RoadmapDtos.LearningRoadmapResponse> getRoadmaps(User user, Long semesterId, Long subjectId) {
+        List<LearningRoadmap> roadmaps;
+        if (subjectId != null) {
+            roadmaps = roadmapRepository.findByUserAndSubjectIdOrderByCreatedAtDesc(user, subjectId);
+        } else if (semesterId != null) {
+            roadmaps = roadmapRepository.findByUserAndSemesterIdOrderByCreatedAtDesc(user, semesterId);
+        } else {
+            roadmaps = roadmapRepository.findByUserOrderByCreatedAtDesc(user);
+        }
         return roadmaps.stream().map(RoadmapDtos.LearningRoadmapResponse::fromEntity).toList();
     }
 
@@ -65,6 +77,12 @@ public class LearningRoadmapService {
             roadmap.setTargetCompletionDate(request.targetCompletionDate());
         } else {
             roadmap.setTargetCompletionDate(LocalDate.now().plusMonths(3));
+        }
+        if (request.semesterId() != null) {
+            roadmap.setSemesterId(request.semesterId());
+        }
+        if (request.subjectId() != null) {
+            roadmap.setSubjectId(request.subjectId());
         }
 
         LearningRoadmap saved = roadmapRepository.save(roadmap);

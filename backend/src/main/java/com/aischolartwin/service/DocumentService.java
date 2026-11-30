@@ -1,5 +1,6 @@
 package com.aischolartwin.service;
 
+import com.aischolartwin.config.AsyncConfig;
 import com.aischolartwin.dto.DocumentChunkResponse;
 import com.aischolartwin.dto.DocumentContentResponse;
 import com.aischolartwin.dto.DocumentIntelligenceResponse;
@@ -14,16 +15,21 @@ import com.aischolartwin.repository.DocumentRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.Resource;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
 import java.io.InputStream;
 import java.security.MessageDigest;
 import java.util.List;
+import java.util.concurrent.Executor;
+import java.util.concurrent.Executors;
 
 @Service
 public class DocumentService {
@@ -36,6 +42,7 @@ public class DocumentService {
     private final DocumentProcessingService processingService;
     private final DocumentIntelligenceService intelligenceService;
     private final KnowledgeOrganizationService organizationService;
+    private final Executor documentProcessingExecutor;
     private final long maxFileSizeBytes;
 
     @Autowired
@@ -46,6 +53,7 @@ public class DocumentService {
             DocumentProcessingService processingService,
             DocumentIntelligenceService intelligenceService,
             KnowledgeOrganizationService organizationService,
+            @Qualifier(AsyncConfig.DOCUMENT_PROCESSING_EXECUTOR) Executor documentProcessingExecutor,
             @Value("${app.document.max-file-size-bytes:104857600}") long maxFileSizeBytes
     ) {
         this.documentRepository = documentRepository;
@@ -54,6 +62,7 @@ public class DocumentService {
         this.processingService = processingService;
         this.intelligenceService = intelligenceService;
         this.organizationService = organizationService;
+        this.documentProcessingExecutor = documentProcessingExecutor != null ? documentProcessingExecutor : Executors.newFixedThreadPool(2);
         this.maxFileSizeBytes = maxFileSizeBytes;
     }
 
@@ -64,16 +73,26 @@ public class DocumentService {
             DocumentProcessingService processingService,
             long maxFileSizeBytes
     ) {
-        this(documentRepository, chunkRepository, storageService, processingService, null, null, maxFileSizeBytes);
+        this(documentRepository, chunkRepository, storageService, processingService, null, null, null, maxFileSizeBytes);
     }
 
     @Transactional
     public DocumentResponse uploadDocument(User user, MultipartFile file) {
-        return uploadDocument(user, file, null, null, false);
+        return uploadDocument(user, file, null, null, false, false);
     }
 
     @Transactional
     public DocumentResponse uploadDocument(User user, MultipartFile file, Long folderId, Long parentDocumentId, Boolean allowDuplicate) {
+        return uploadDocument(user, file, folderId, parentDocumentId, allowDuplicate, false);
+    }
+
+    @Transactional
+    public DocumentResponse uploadDocument(User user, MultipartFile file, Long folderId, Long parentDocumentId, Boolean allowDuplicate, Boolean async) {
+        return uploadDocument(user, file, folderId, parentDocumentId, allowDuplicate, async, null, null, null);
+    }
+
+    @Transactional
+    public DocumentResponse uploadDocument(User user, MultipartFile file, Long folderId, Long parentDocumentId, Boolean allowDuplicate, Boolean async, Long semesterId, Long subjectId, Long topicId) {
         validateUploadedFile(file);
 
         String originalFilename = file.getOriginalFilename();
@@ -119,6 +138,9 @@ public class DocumentService {
                 format
         );
         document.setFolderId(folderId);
+        document.setSemesterId(semesterId);
+        document.setSubjectId(subjectId);
+        document.setTopicId(topicId);
         document.setFileHash(fileHash);
 
         if (parentDocumentId != null) {
@@ -129,7 +151,31 @@ public class DocumentService {
 
         document = documentRepository.save(document);
 
-        // Process document immediately (synchronous extraction and chunking pipeline)
+        if (Boolean.TRUE.equals(async)) {
+            final Long docId = document.getId();
+            final User docUser = user;
+            final String filenameForIntel = originalFilename;
+            final String extForIntel = extension;
+            final Long targetFolderId = folderId;
+
+            Runnable backgroundTask = () -> runBackgroundProcessing(docId, docUser, filenameForIntel, extForIntel, targetFolderId);
+
+            if (TransactionSynchronizationManager.isActualTransactionActive()) {
+                TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                    @Override
+                    public void afterCommit() {
+                        documentProcessingExecutor.execute(backgroundTask);
+                    }
+                });
+            } else {
+                documentProcessingExecutor.execute(backgroundTask);
+            }
+
+            log.info("Document ID {} uploaded and saved. Processing dispatched asynchronously in background.", document.getId());
+            return DocumentResponse.fromEntity(document);
+        }
+
+        // Synchronous processing fallback (used for tests and instant-blocking pipelines)
         document = processingService.processDocument(document.getId());
 
         // Generate Document Intelligence & Smart Folder suggestion
@@ -155,6 +201,37 @@ public class DocumentService {
         }
 
         return DocumentResponse.fromEntity(document);
+    }
+
+    private void runBackgroundProcessing(Long documentId, User user, String originalFilename, String fileExtension, Long folderId) {
+        try {
+            log.info("Starting background processing for document id {}", documentId);
+            Document processedDoc = processingService.processDocument(documentId);
+
+            try {
+                if (intelligenceService != null) {
+                    DocumentIntelligenceResponse intel = intelligenceService.generateOrGetDocumentIntelligence(user, documentId);
+                    if (organizationService != null && folderId == null) {
+                        organizationService.generateSuggestion(
+                                user,
+                                ResourceType.DOCUMENT,
+                                documentId,
+                                originalFilename,
+                                originalFilename,
+                                intel.summary(),
+                                fileExtension,
+                                intel.mainTopics(),
+                                intel.estimatedSubject()
+                        );
+                    }
+                }
+            } catch (Exception e) {
+                log.warn("Non-fatal intelligence/organization error for doc id {}: {}", documentId, e.getMessage());
+            }
+            log.info("Completed background processing for document id {}", documentId);
+        } catch (Exception e) {
+            log.error("Error in background document processing for id {}: {}", documentId, e.getMessage(), e);
+        }
     }
 
     public DuplicateCheckResponse checkDuplicate(User user, MultipartFile file) {
@@ -338,6 +415,16 @@ public class DocumentService {
         } catch (IOException e) {
             throw new InvalidPayloadException("Unable to inspect document signature: " + e.getMessage());
         }
+    }
+
+    @Transactional
+    public DocumentResponse updateAcademicAssociation(User user, Long documentId, Long semesterId, Long subjectId, Long topicId) {
+        Document document = findUserDocumentOrThrow(documentId, user);
+        document.setSemesterId(semesterId);
+        document.setSubjectId(subjectId);
+        document.setTopicId(topicId);
+        Document saved = documentRepository.save(document);
+        return DocumentResponse.fromEntity(saved);
     }
 
     private String getFileExtension(String filename) {

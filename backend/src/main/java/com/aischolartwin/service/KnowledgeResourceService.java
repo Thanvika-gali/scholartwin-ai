@@ -83,6 +83,23 @@ public class KnowledgeResourceService {
             String search,
             String sortBy
     ) {
+        return listResources(user, type, folderId, inboxOnly, favoritesOnly, pinnedOnly, archivedOnly, search, sortBy, null, null);
+    }
+
+    @Transactional(readOnly = true)
+    public List<ResourceItemResponse> listResources(
+            User user,
+            ResourceType type,
+            Long folderId,
+            Boolean inboxOnly,
+            Boolean favoritesOnly,
+            Boolean pinnedOnly,
+            Boolean archivedOnly,
+            String search,
+            String sortBy,
+            Long semesterId,
+            Long subjectId
+    ) {
         List<ResourceItemResponse> results = new ArrayList<>();
         boolean isArchivedTarget = Boolean.TRUE.equals(archivedOnly);
 
@@ -95,6 +112,8 @@ public class KnowledgeResourceService {
                 if (!Boolean.TRUE.equals(inboxOnly) && folderId != null && !Objects.equals(d.getFolderId(), folderId)) continue;
                 if (Boolean.TRUE.equals(favoritesOnly) && !d.isFavorite()) continue;
                 if (Boolean.TRUE.equals(pinnedOnly) && !d.isPinned()) continue;
+                if (semesterId != null && !Objects.equals(d.getSemesterId(), semesterId)) continue;
+                if (subjectId != null && !Objects.equals(d.getSubjectId(), subjectId)) continue;
                 if (search != null && !search.isBlank()) {
                     String q = search.toLowerCase();
                     boolean match = d.getOriginalFilename().toLowerCase().contains(q) ||
@@ -115,6 +134,8 @@ public class KnowledgeResourceService {
                 if (!Boolean.TRUE.equals(inboxOnly) && folderId != null && !Objects.equals(i.getFolderId(), folderId)) continue;
                 if (Boolean.TRUE.equals(favoritesOnly) && !i.isFavorite()) continue;
                 if (Boolean.TRUE.equals(pinnedOnly) && !i.isPinned()) continue;
+                if (semesterId != null && !Objects.equals(i.getSemesterId(), semesterId)) continue;
+                if (subjectId != null && !Objects.equals(i.getSubjectId(), subjectId)) continue;
                 if (search != null && !search.isBlank()) {
                     String q = search.toLowerCase();
                     boolean match = (i.getTitle() != null && i.getTitle().toLowerCase().contains(q)) ||
@@ -318,8 +339,9 @@ public class KnowledgeResourceService {
         if (d.getFolderId() != null) {
             Optional<KnowledgeFolder> fOpt = folderRepository.findByUserAndId(user, d.getFolderId());
             if (fOpt.isPresent()) {
-                folderName = fOpt.get().getName();
-                folderPath = folderService.computeFolderPath(fOpt.get());
+                KnowledgeFolder folder = fOpt.get();
+                folderName = folder.getName();
+                folderPath = folderService.computeFolderPath(folder);
             }
         }
 
@@ -350,7 +372,10 @@ public class KnowledgeResourceService {
                 d.getVersionNumber(),
                 d.getCreatedAt(),
                 d.getUpdatedAt(),
-                d.getLastViewedAt()
+                d.getLastViewedAt(),
+                d.getSemesterId(),
+                d.getSubjectId(),
+                d.getTopicId()
         );
     }
 
@@ -360,8 +385,9 @@ public class KnowledgeResourceService {
         if (i.getFolderId() != null) {
             Optional<KnowledgeFolder> fOpt = folderRepository.findByUserAndId(user, i.getFolderId());
             if (fOpt.isPresent()) {
-                folderName = fOpt.get().getName();
-                folderPath = folderService.computeFolderPath(fOpt.get());
+                KnowledgeFolder folder = fOpt.get();
+                folderName = folder.getName();
+                folderPath = folderService.computeFolderPath(folder);
             }
         }
 
@@ -397,7 +423,10 @@ public class KnowledgeResourceService {
                 1,
                 createdAt,
                 updatedAt,
-                lastViewed
+                lastViewed,
+                i.getSemesterId(),
+                i.getSubjectId(),
+                i.getTopicId()
         );
     }
 

@@ -201,8 +201,9 @@ public class KnowledgeGraphService {
         }
         var opt = nodeRepository.findByNameIgnoreCaseAndUser(name, user);
         if (opt.isPresent()) {
-            map.put(key, opt.get());
-            return opt.get();
+            KnowledgeNode existing = opt.get();
+            map.put(key, existing);
+            return existing;
         }
 
         KnowledgeNode created = new KnowledgeNode(user, name, type, description, category, mastery, refId, refType);

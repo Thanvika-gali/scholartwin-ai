@@ -7,58 +7,64 @@ import Badge from './ui/Badge';
 
 export default function AppLayout({ children }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [searchModalOpen, setSearchModalOpen] = useState(false);
   const { user } = useAuth();
   const location = useLocation();
 
   const getPageInfo = () => {
     if (location.pathname.startsWith('/dashboard')) {
       return {
-        title: 'Academic Command Center',
+        title: 'Home',
         section: 'Dashboard',
-        badge: 'Live Overview',
-      };
-    }
-    if (location.pathname.startsWith('/knowledge-hub')) {
-      return {
-        title: 'Smart Knowledge Hub 2.0',
-        section: 'Knowledge Vault',
-        badge: '100MB + OCR',
+        badge: null,
       };
     }
     if (location.pathname.startsWith('/learning')) {
       return {
-        title: 'Personalized Learning & Revision Engine',
-        section: 'Adaptive Engine',
-        badge: 'Milestone 8',
+        title: 'My Learning',
+        section: 'Learning',
+        badge: 'Coursework & Revision',
       };
     }
-    if (location.pathname.startsWith('/intelligence')) {
+    if (location.pathname.startsWith('/knowledge-hub')) {
       return {
-        title: 'AI Insights, Memory & Analytics',
-        section: 'Cognitive Engine',
-        badge: 'Milestone 9',
+        title: 'Study Materials',
+        section: 'Materials',
+        badge: null,
+      };
+    }
+    if (location.pathname.startsWith('/ai-twin')) {
+      return {
+        title: 'AI Study Twin',
+        section: 'Assistant',
+        badge: 'Grounded Assistant',
       };
     }
     if (location.pathname.startsWith('/dsa')) {
       return {
-        title: 'DSA & Coding Progress Tracker',
-        section: 'Algorithmic Mastery',
-        badge: 'Spaced Repetition',
+        title: 'DSA Practice',
+        section: 'Coding',
+        badge: '20 Topics',
       };
     }
     if (location.pathname.startsWith('/career')) {
       return {
-        title: 'Career & Resume Intelligence',
-        section: 'Career Hub',
-        badge: '100-pt ATS',
+        title: 'Career Preparation',
+        section: 'Career',
+        badge: 'Resume & Roles',
+      };
+    }
+    if (location.pathname.startsWith('/intelligence')) {
+      return {
+        title: 'Insights & Memory',
+        section: 'Intelligence',
+        badge: null,
       };
     }
     if (location.pathname.startsWith('/profile')) {
       return {
         title: 'Profile & Settings',
-        section: 'Preferences',
-        badge: 'Customization',
+        section: 'Account',
+        badge: null,
       };
     }
     return {

@@ -32,6 +32,12 @@ public class LearningAssessment {
     @Column(name = "topic", nullable = false, length = 100)
     private String topic;
 
+    @Column(name = "semester_id")
+    private Long semesterId;
+
+    @Column(name = "subject_id")
+    private Long subjectId;
+
     @Column(name = "description", columnDefinition = "TEXT")
     private String description;
 
@@ -185,6 +191,22 @@ public class LearningAssessment {
 
     public void setQuestions(List<AssessmentQuestion> questions) {
         this.questions = questions;
+    }
+
+    public Long getSemesterId() {
+        return semesterId;
+    }
+
+    public void setSemesterId(Long semesterId) {
+        this.semesterId = semesterId;
+    }
+
+    public Long getSubjectId() {
+        return subjectId;
+    }
+
+    public void setSubjectId(Long subjectId) {
+        this.subjectId = subjectId;
     }
 
     public Instant getCreatedAt() {

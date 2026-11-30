@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
-import Card, { CardHeader, CardTitle, CardContent } from '../ui/Card';
-import Badge from '../ui/Badge';
+import Card, { CardContent } from '../ui/Card';
 import Button from '../ui/Button';
 import Input from '../ui/Input';
 import Modal from '../ui/Modal';
@@ -90,11 +89,10 @@ export default function LearningResourcesTab({
                   <button
                     type="button"
                     onClick={() => onMarkStudied(res.id, !res.studied)}
-                    className={`text-[11px] font-bold px-2 py-0.5 rounded transition-colors ${
-                      res.studied
+                    className={`text-[11px] font-bold px-2 py-0.5 rounded transition-colors ${res.studied
                         ? 'bg-emerald-500/15 text-emerald-500 hover:bg-emerald-500/25'
                         : 'bg-bg-surface border border-border-default text-text-muted hover:border-brand-teal'
-                    }`}
+                      }`}
                   >
                     {res.studied ? '✓ Studied' : 'Mark Studied'}
                   </button>

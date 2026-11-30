@@ -104,6 +104,9 @@ public class OcrService {
 
         paths.add("C:\\Program Files\\Tesseract-OCR\\tesseract.exe");
         paths.add("C:\\Program Files (x86)\\Tesseract-OCR\\tesseract.exe");
+        // Standard Linux container / Render locations
+        paths.add("/usr/bin/tesseract");
+        paths.add("/usr/local/bin/tesseract");
         paths.add("tesseract");
 
         return paths;
@@ -150,6 +153,20 @@ public class OcrService {
         File systemTessdata = new File("C:\\Program Files\\Tesseract-OCR\\tessdata");
         if (systemTessdata.isDirectory()) {
             return systemTessdata.getAbsolutePath();
+        }
+
+        // Standard Linux container / Render tessdata locations
+        File linuxTessdata5 = new File("/usr/share/tesseract-ocr/5/tessdata");
+        if (linuxTessdata5.isDirectory()) {
+            return linuxTessdata5.getAbsolutePath();
+        }
+        File linuxTessdata4 = new File("/usr/share/tesseract-ocr/4.00/tessdata");
+        if (linuxTessdata4.isDirectory()) {
+            return linuxTessdata4.getAbsolutePath();
+        }
+        File linuxTessdata = new File("/usr/share/tessdata");
+        if (linuxTessdata.isDirectory()) {
+            return linuxTessdata.getAbsolutePath();
         }
 
         return null;

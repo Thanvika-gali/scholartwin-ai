@@ -60,6 +60,16 @@ public interface DocumentRepository extends JpaRepository<Document, Long> {
             @Param("search") String search
     );
 
+    List<Document> findByUserAndSemesterIdOrderByUpdatedAtDesc(User user, Long semesterId);
+
+    List<Document> findByUserAndSubjectIdOrderByUpdatedAtDesc(User user, Long subjectId);
+
+    List<Document> findByUserAndSubjectIdAndTopicIdOrderByUpdatedAtDesc(User user, Long subjectId, Long topicId);
+
+    long countByUserAndSemesterId(User user, Long semesterId);
+
+    long countByUserAndSubjectId(User user, Long subjectId);
+
     @Query("SELECT d FROM Document d WHERE d.user = :user AND d.isArchived = false " +
             "AND (:folderId IS NULL OR d.folderId = :folderId) " +
             "AND (:search IS NULL OR LOWER(d.originalFilename) LIKE LOWER(CONCAT('%', :search, '%')) OR LOWER(COALESCE(d.documentSummary, '')) LIKE LOWER(CONCAT('%', :search, '%'))) " +

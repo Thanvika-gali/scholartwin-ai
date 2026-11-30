@@ -12,8 +12,14 @@ public class AssessmentDtos {
             String topic,
             AssessmentDifficulty difficulty,
             AssessmentType assessmentType,
-            Integer questionCount
-    ) {}
+            Integer questionCount,
+            Long semesterId,
+            Long subjectId
+    ) {
+        public GenerateAssessmentRequest(String topic, AssessmentDifficulty difficulty, AssessmentType assessmentType, Integer questionCount) {
+            this(topic, difficulty, assessmentType, questionCount, null, null);
+        }
+    }
 
     public record AssessmentQuestionDeliveryDto(
             Long id,
@@ -82,6 +88,8 @@ public class AssessmentDtos {
             Integer passingScorePercentage,
             Integer timeLimitMinutes,
             String source,
+            Long semesterId,
+            Long subjectId,
             Instant createdAt
     ) {
         public static AssessmentSummaryDto fromEntity(LearningAssessment assessment) {
@@ -95,8 +103,17 @@ public class AssessmentDtos {
                     assessment.getPassingScorePercentage(),
                     assessment.getTimeLimitMinutes(),
                     assessment.getSource(),
+                    assessment.getSemesterId(),
+                    assessment.getSubjectId(),
                     assessment.getCreatedAt()
             );
+        }
+
+        public AssessmentSummaryDto(Long id, String title, String topic, AssessmentType assessmentType,
+                                    AssessmentDifficulty difficulty, Integer questionCount,
+                                    Integer passingScorePercentage, Integer timeLimitMinutes,
+                                    String source, Instant createdAt) {
+            this(id, title, topic, assessmentType, difficulty, questionCount, passingScorePercentage, timeLimitMinutes, source, null, null, createdAt);
         }
     }
 

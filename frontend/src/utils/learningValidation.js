@@ -44,3 +44,49 @@ export function isFatiguedAllocation(plannedMinutes, availableMinutes) {
   if (!availableMinutes || availableMinutes <= 0) return false;
   return plannedMinutes > availableMinutes;
 }
+
+export function validateSemesterNumber(number) {
+  const num = Number(number);
+  if (!num || isNaN(num) || num < 1 || num > 16) {
+    return { valid: false, error: 'Semester number must be an integer between 1 and 16.' };
+  }
+  return { valid: true, error: null };
+}
+
+export function validateSubjectCode(code) {
+  if (!code || typeof code !== 'string') return { valid: true };
+  const trimmed = code.trim();
+  if (trimmed.length > 20) {
+    return { valid: false, error: 'Subject code cannot exceed 20 characters.' };
+  }
+  return { valid: true, error: null };
+}
+
+export function calculateSemesterStats(subjects = [], vaultItems = [], assessments = []) {
+  const totalSubjects = subjects.length;
+  const totalCredits = subjects.reduce((acc, s) => acc + (Number(s.credits) || 0), 0);
+  const totalTopics = subjects.reduce((acc, s) => acc + (s.topics?.length || s.topicCount || 0), 0);
+
+  const subjectIds = new Set(subjects.map((s) => String(s.id)));
+  const totalMaterials = vaultItems.filter((v) =>
+    v.subjectId && subjectIds.has(String(v.subjectId))
+  ).length;
+
+  const totalQuizzes = assessments.filter((a) =>
+    a.subjectId && subjectIds.has(String(a.subjectId))
+  ).length;
+
+  return { totalSubjects, totalCredits, totalTopics, totalMaterials, totalQuizzes };
+}
+
+export function filterAcademicMaterials(items = [], semesterId = null, subjectId = null) {
+  return items.filter((item) => {
+    if (semesterId && semesterId !== 'all') {
+      if (String(item.semesterId) !== String(semesterId)) return false;
+    }
+    if (subjectId && subjectId !== 'all') {
+      if (String(item.subjectId) !== String(subjectId)) return false;
+    }
+    return true;
+  });
+}

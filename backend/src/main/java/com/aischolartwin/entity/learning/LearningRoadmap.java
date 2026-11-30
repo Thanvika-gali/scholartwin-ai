@@ -42,6 +42,12 @@ public class LearningRoadmap {
     @Column(name = "target_skill_or_topic", length = 150)
     private String targetSkillOrTopic;
 
+    @Column(name = "semester_id")
+    private Long semesterId;
+
+    @Column(name = "subject_id")
+    private Long subjectId;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "status", nullable = false, length = 30)
     private RoadmapStatus status = RoadmapStatus.NOT_STARTED;
@@ -199,6 +205,22 @@ public class LearningRoadmap {
         if (phases != null) {
             this.phases.addAll(phases);
         }
+    }
+
+    public Long getSemesterId() {
+        return semesterId;
+    }
+
+    public void setSemesterId(Long semesterId) {
+        this.semesterId = semesterId;
+    }
+
+    public Long getSubjectId() {
+        return subjectId;
+    }
+
+    public void setSubjectId(Long subjectId) {
+        this.subjectId = subjectId;
     }
 
     public Instant getCreatedAt() {

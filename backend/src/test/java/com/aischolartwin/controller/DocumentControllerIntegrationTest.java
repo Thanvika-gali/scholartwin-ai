@@ -20,7 +20,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpHeaders;
-import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.MockMvc;
@@ -130,6 +129,23 @@ class DocumentControllerIntegrationTest {
                 .andExpect(jsonPath("$.pageCount").value(1))
                 .andExpect(jsonPath("$.chunkCount").value(greaterThanOrEqualTo(1)))
                 .andExpect(jsonPath("$.ocrRequired").value(false));
+    }
+
+    @Test
+    @DisplayName("Upload valid PDF with async=true returns 201 immediately with status UPLOADED")
+    void uploadValidPdfAsyncShouldReturnImmediatelyWithUploadedStatus() throws Exception {
+        byte[] pdfBytes = createSamplePdfBytes("Advanced Distributed Systems and Cloud Computing.");
+        MockMultipartFile file = new MockMultipartFile("file", "distributed_systems.pdf", "application/pdf", pdfBytes);
+
+        mockMvc.perform(multipart("/api/documents")
+                .file(file)
+                .param("async", "true")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + primaryToken))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.id").isNumber())
+                .andExpect(jsonPath("$.originalFilename").value("distributed_systems.pdf"))
+                .andExpect(jsonPath("$.format").value("PDF"))
+                .andExpect(jsonPath("$.status").value("UPLOADED"));
     }
 
     @Test

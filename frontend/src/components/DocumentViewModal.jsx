@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import Modal from './ui/Modal';
 import Button from './ui/Button';
 import Badge from './ui/Badge';
@@ -23,17 +23,7 @@ export default function DocumentViewModal({
   const [error, setError] = useState('');
   const [chunkSearch, setChunkSearch] = useState('');
 
-  useEffect(() => {
-    if (isOpen && document?.id) {
-      setActiveTab('overview');
-      setContentData(null);
-      setChunks([]);
-      setError('');
-      loadDetails();
-    }
-  }, [isOpen, document?.id]);
-
-  const loadDetails = async () => {
+  const loadDetails = useCallback(async () => {
     if (!document?.id) return;
     setIsLoadingContent(true);
     try {
@@ -48,7 +38,17 @@ export default function DocumentViewModal({
     } finally {
       setIsLoadingContent(false);
     }
-  };
+  }, [document]);
+
+  useEffect(() => {
+    if (isOpen && document?.id) {
+      setActiveTab('overview');
+      setContentData(null);
+      setChunks([]);
+      setError('');
+      loadDetails();
+    }
+  }, [isOpen, document, loadDetails]);
 
   const handleDownload = async () => {
     if (!document?.id || isDownloading) return;

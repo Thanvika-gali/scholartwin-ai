@@ -15,8 +15,14 @@ public class RoadmapDtos {
             String goalType,
             String targetSkillOrTopic,
             LocalDate targetCompletionDate,
-            LearningPace pace
-    ) {}
+            LearningPace pace,
+            Long semesterId,
+            Long subjectId
+    ) {
+        public CreateRoadmapRequest(String title, String description, String targetRole, String goalType, String targetSkillOrTopic, LocalDate targetCompletionDate, LearningPace pace) {
+            this(title, description, targetRole, goalType, targetSkillOrTopic, targetCompletionDate, pace, null, null);
+        }
+    }
 
     public record UpdateRoadmapRequest(
             String title,
@@ -121,6 +127,8 @@ public class RoadmapDtos {
             Double completedHours,
             Integer completionPercentage,
             List<RoadmapPhaseResponse> phases,
+            Long semesterId,
+            Long subjectId,
             Instant createdAt
     ) {
         public static LearningRoadmapResponse fromEntity(LearningRoadmap roadmap) {
@@ -140,8 +148,18 @@ public class RoadmapDtos {
                     roadmap.getCompletedHours(),
                     roadmap.getCompletionPercentage(),
                     phaseResponses,
+                    roadmap.getSemesterId(),
+                    roadmap.getSubjectId(),
                     roadmap.getCreatedAt()
             );
+        }
+
+        public LearningRoadmapResponse(Long id, String title, String description, String targetRole, String goalType,
+                                       String targetSkillOrTopic, RoadmapStatus status, LocalDate targetCompletionDate,
+                                       Double estimatedHours, Double completedHours, Integer completionPercentage,
+                                       List<RoadmapPhaseResponse> phases, Instant createdAt) {
+            this(id, title, description, targetRole, goalType, targetSkillOrTopic, status, targetCompletionDate,
+                 estimatedHours, completedHours, completionPercentage, phases, null, null, createdAt);
         }
     }
 }

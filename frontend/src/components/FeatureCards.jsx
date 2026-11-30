@@ -1,7 +1,7 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import Badge from './ui/Badge';
-import { Card, CardHeader, CardTitle, CardDescription, CardContent } from './ui/Card';
+import { Card, CardHeader, CardTitle, CardDescription } from './ui/Card';
 
 const CORE_MODULES = [
   {

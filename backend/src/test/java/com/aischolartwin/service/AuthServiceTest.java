@@ -22,7 +22,6 @@ import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
@@ -67,11 +66,9 @@ class AuthServiceTest {
         assertEquals("linus@kernel.org", response.user().email());
         assertEquals(Role.USER, response.user().role());
 
-        verify(userRepository).save(argThat(user ->
-            user.getRole() == Role.USER &&
-            user.getEmail().equals("linus@kernel.org") &&
-            user.getPasswordHash().equals("$2a$12$encoded_secret_hash")
-        ));
+        verify(userRepository).save(argThat(user -> user.getRole() == Role.USER &&
+                user.getEmail().equals("linus@kernel.org") &&
+                user.getPasswordHash().equals("$2a$12$encoded_secret_hash")));
     }
 
     @Test
@@ -137,4 +134,3 @@ class AuthServiceTest {
         assertThrows(DisabledAccountException.class, () -> authService.login(request));
     }
 }
-

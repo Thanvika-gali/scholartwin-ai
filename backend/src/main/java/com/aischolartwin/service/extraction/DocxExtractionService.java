@@ -8,7 +8,6 @@ import org.springframework.stereotype.Service;
 
 import java.io.File;
 import java.io.FileInputStream;
-import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -23,7 +22,7 @@ public class DocxExtractionService {
         }
 
         try (FileInputStream fis = new FileInputStream(docxFile);
-             XWPFDocument document = new XWPFDocument(fis)) {
+                XWPFDocument document = new XWPFDocument(fis)) {
 
             StringBuilder contentBuilder = new StringBuilder();
 
@@ -72,4 +71,3 @@ public class DocxExtractionService {
         }
     }
 }
-

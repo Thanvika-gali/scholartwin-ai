@@ -24,6 +24,10 @@ export default function KnowledgeItemModal({
   defaultType = 'NOTE',
   folderId = null,
   allFolders = [],
+  semesterId = null,
+  subjectId = null,
+  allSemesters = [],
+  allSubjects = [],
 }) {
   const isEditing = Boolean(initialItem && initialItem.id);
 
@@ -33,6 +37,8 @@ export default function KnowledgeItemModal({
   const [content, setContent] = useState('');
   const [url, setUrl] = useState('');
   const [targetFolderId, setTargetFolderId] = useState(folderId ? String(folderId) : '');
+  const [targetSemesterId, setTargetSemesterId] = useState(semesterId ? String(semesterId) : '');
+  const [targetSubjectId, setTargetSubjectId] = useState(subjectId ? String(subjectId) : '');
 
   const [validationError, setValidationError] = useState('');
   const [serverError, setServerError] = useState('');
@@ -47,6 +53,8 @@ export default function KnowledgeItemModal({
         setContent(initialItem.content || '');
         setUrl(initialItem.url || '');
         setTargetFolderId(initialItem.folderId ? String(initialItem.folderId) : '');
+        setTargetSemesterId(initialItem.semesterId ? String(initialItem.semesterId) : (semesterId ? String(semesterId) : ''));
+        setTargetSubjectId(initialItem.subjectId ? String(initialItem.subjectId) : (subjectId ? String(subjectId) : ''));
       } else {
         setType(defaultType || 'NOTE');
         setTitle('');
@@ -54,11 +62,13 @@ export default function KnowledgeItemModal({
         setContent('');
         setUrl('');
         setTargetFolderId(folderId ? String(folderId) : '');
+        setTargetSemesterId(semesterId ? String(semesterId) : '');
+        setTargetSubjectId(subjectId ? String(subjectId) : '');
       }
       setValidationError('');
       setServerError('');
     }
-  }, [isOpen, initialItem, defaultType, folderId]);
+  }, [isOpen, initialItem, defaultType, folderId, semesterId, subjectId]);
 
   if (!isOpen) return null;
 
@@ -132,6 +142,8 @@ export default function KnowledgeItemModal({
         content: content.trim() || null,
         url: type === 'LINK' ? url.trim() : null,
         folderId: targetFolderId ? Number(targetFolderId) : null,
+        semesterId: targetSemesterId ? Number(targetSemesterId) : null,
+        subjectId: targetSubjectId ? Number(targetSubjectId) : null,
       };
 
       let result;
@@ -339,6 +351,52 @@ export default function KnowledgeItemModal({
               : 'Write academic summaries, algorithm complexities, formulas, or code snippets...'
           }
         />
+
+        {/* Academic Semester & Subject Selection */}
+        {allSemesters && allSemesters.length > 0 && (
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-semibold text-text-secondary mb-1">
+                Academic Semester
+              </label>
+              <select
+                value={targetSemesterId}
+                onChange={(e) => {
+                  setTargetSemesterId(e.target.value);
+                  setTargetSubjectId('');
+                }}
+                className="w-full px-3 py-2 text-xs rounded-xl border border-border-default bg-bg-surface text-text-primary focus:outline-none focus:ring-2 focus:ring-brand-teal"
+              >
+                <option value="">(No Semester Assigned)</option>
+                {allSemesters.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    🎓 {s.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-text-secondary mb-1">
+                Subject
+              </label>
+              <select
+                value={targetSubjectId}
+                onChange={(e) => setTargetSubjectId(e.target.value)}
+                className="w-full px-3 py-2 text-xs rounded-xl border border-border-default bg-bg-surface text-text-primary focus:outline-none focus:ring-2 focus:ring-brand-teal"
+              >
+                <option value="">(No Subject Assigned)</option>
+                {(allSubjects || [])
+                  .filter((sub) => !targetSemesterId || String(sub.semesterId) === String(targetSemesterId))
+                  .map((sub) => (
+                    <option key={sub.id} value={sub.id}>
+                      📖 {sub.name} {sub.code ? `(${sub.code})` : ''}
+                    </option>
+                  ))}
+              </select>
+            </div>
+          </div>
+        )}
 
         {/* Folder Selection */}
         {allFolders.length > 0 && (

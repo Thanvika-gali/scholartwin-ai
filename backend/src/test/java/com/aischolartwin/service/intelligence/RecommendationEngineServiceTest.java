@@ -24,75 +24,79 @@ import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
 class RecommendationEngineServiceTest {
 
-    @Mock
-    private AIRecommendationRepository recommendationRepository;
+        @Mock
+        private AIRecommendationRepository recommendationRepository;
 
-    @Mock
-    private LearningProfileRepository profileRepository;
+        @Mock
+        private LearningProfileRepository profileRepository;
 
-    @Mock
-    private LearningTaskRepository taskRepository;
+        @Mock
+        private LearningTaskRepository taskRepository;
 
-    @Mock
-    private SpacedRevisionItemRepository revisionRepository;
+        @Mock
+        private SpacedRevisionItemRepository revisionRepository;
 
-    private RecommendationEngineService recommendationService;
-    private User testUser;
+        private RecommendationEngineService recommendationService;
+        private User testUser;
 
-    @BeforeEach
-    void setUp() {
-        recommendationService = new RecommendationEngineService(
-                recommendationRepository, profileRepository, taskRepository, revisionRepository
-        );
+        @BeforeEach
+        void setUp() {
+                recommendationService = new RecommendationEngineService(
+                                recommendationRepository, profileRepository, taskRepository, revisionRepository);
 
-        testUser = new User();
-        testUser.setId(1L);
-        testUser.setEmail("rec@test.edu");
-        testUser.setRole(Role.USER);
-    }
+                testUser = new User();
+                testUser.setId(1L);
+                testUser.setEmail("rec@test.edu");
+                testUser.setRole(Role.USER);
+        }
 
-    @Test
-    @DisplayName("generateRecommendations creates actionable recommendations")
-    void generateRecommendations_createsActions() {
-        LearningProfile profile = new LearningProfile(testUser);
-        profile.setTargetRole("Systems Architect");
-        profile.setWeakAreas("Raft Consensus");
-        when(profileRepository.findByUser(testUser)).thenReturn(Optional.of(profile));
+        @Test
+        @DisplayName("generateRecommendations creates actionable recommendations")
+        void generateRecommendations_createsActions() {
+                LearningProfile profile = new LearningProfile(testUser);
+                profile.setTargetRole("Systems Architect");
+                profile.setWeakAreas("Raft Consensus");
+                when(profileRepository.findByUser(testUser)).thenReturn(Optional.of(profile));
 
-        AIRecommendation rec = new AIRecommendation(testUser, "Revise Core Concepts in Systems Architect",
-                RecommendationCategory.LEARNING_REVISION, RecommendationPriority.HIGH, "Reason", "Evidence", "Action", "/learning");
-        rec.setId(1L);
+                AIRecommendation rec = new AIRecommendation(testUser, "Revise Core Concepts in Systems Architect",
+                                RecommendationCategory.LEARNING_REVISION, RecommendationPriority.HIGH, "Reason",
+                                "Evidence", "Action", "/learning");
+                rec.setId(1L);
 
-        when(recommendationRepository.findByUserAndStatusOrderByCreatedAtDesc(testUser, RecommendationStatus.PENDING))
-                .thenReturn(List.of(rec));
+                when(recommendationRepository.findByUserAndStatusOrderByCreatedAtDesc(testUser,
+                                RecommendationStatus.PENDING))
+                                .thenReturn(List.of(rec));
 
-        List<RecommendationDtos.RecommendationResponse> list = recommendationService.generateRecommendations(testUser);
+                List<RecommendationDtos.RecommendationResponse> list = recommendationService
+                                .generateRecommendations(testUser);
 
-        assertNotNull(list);
-        assertFalse(list.isEmpty());
-        assertEquals("Revise Core Concepts in Systems Architect", list.get(0).title());
-    }
+                assertNotNull(list);
+                assertFalse(list.isEmpty());
+                assertEquals("Revise Core Concepts in Systems Architect", list.get(0).title());
+        }
 
-    @Test
-    @DisplayName("completeRecommendation sets status to COMPLETED with timestamp")
-    void completeRecommendation_updatesStatus() {
-        AIRecommendation rec = new AIRecommendation(testUser, "Solve 2 Medium Problems",
-                RecommendationCategory.DSA_PRACTICE, RecommendationPriority.HIGH, "Reason", "Evidence", "Action", "/dsa");
-        rec.setId(5L);
+        @Test
+        @DisplayName("completeRecommendation sets status to COMPLETED with timestamp")
+        void completeRecommendation_updatesStatus() {
+                AIRecommendation rec = new AIRecommendation(testUser, "Solve 2 Medium Problems",
+                                RecommendationCategory.DSA_PRACTICE, RecommendationPriority.HIGH, "Reason", "Evidence",
+                                "Action", "/dsa");
+                rec.setId(5L);
 
-        when(recommendationRepository.findByIdAndUser(5L, testUser)).thenReturn(Optional.of(rec));
-        when(recommendationRepository.save(any(AIRecommendation.class))).thenAnswer(inv -> inv.getArgument(0));
+                when(recommendationRepository.findByIdAndUser(5L, testUser)).thenReturn(Optional.of(rec));
+                when(recommendationRepository.save(any(AIRecommendation.class)))
+                                .thenAnswer(inv -> inv.getArgument(0, AIRecommendation.class));
 
-        RecommendationDtos.RecommendationResponse res = recommendationService.completeRecommendation(testUser, 5L);
+                RecommendationDtos.RecommendationResponse res = recommendationService.completeRecommendation(testUser,
+                                5L);
 
-        assertNotNull(res);
-        assertEquals(RecommendationStatus.COMPLETED, res.status());
-        assertNotNull(res.completedAt());
-    }
+                assertNotNull(res);
+                assertEquals(RecommendationStatus.COMPLETED, res.status());
+                assertNotNull(res.completedAt());
+        }
 }

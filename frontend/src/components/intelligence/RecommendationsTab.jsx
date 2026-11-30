@@ -1,8 +1,7 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import Card, { CardHeader, CardTitle, CardContent } from '../ui/Card';
+import Card, { CardContent } from '../ui/Card';
 import Button from '../ui/Button';
-import Badge from '../ui/Badge';
 import { getPriorityBadgeStyle } from '../../utils/intelligenceValidation';
 
 export default function RecommendationsTab({
@@ -97,11 +96,10 @@ export default function RecommendationsTab({
             <button
               key={status}
               onClick={() => setStatusFilter(status)}
-              className={`text-xs px-2.5 py-1 rounded-lg border font-medium transition-all ${
-                statusFilter === status
+              className={`text-xs px-2.5 py-1 rounded-lg border font-medium transition-all ${statusFilter === status
                   ? 'bg-primary-500/15 border-primary-500/40 text-primary-400 shadow-xs'
                   : 'bg-bg-surface border-border-default/60 text-text-muted hover:text-text-primary hover:border-border-default'
-              }`}
+                }`}
             >
               {status === 'ACTIVE' ? 'Active (Pending & In-Progress)' : status.charAt(0) + status.slice(1).toLowerCase()}
             </button>
@@ -159,13 +157,12 @@ export default function RecommendationsTab({
             return (
               <Card
                 key={rec.id}
-                className={`transition-all hover:border-border-default/80 ${
-                  rec.priority === 'URGENT'
+                className={`transition-all hover:border-border-default/80 ${rec.priority === 'URGENT'
                     ? 'border-l-4 border-l-rose-500'
                     : rec.priority === 'HIGH'
-                    ? 'border-l-4 border-l-amber-500'
-                    : 'border-l-4 border-l-primary-500'
-                }`}
+                      ? 'border-l-4 border-l-amber-500'
+                      : 'border-l-4 border-l-primary-500'
+                  }`}
               >
                 <CardContent className="p-5">
                   <div className="flex flex-col md:flex-row md:items-start justify-between gap-4">

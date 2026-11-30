@@ -33,6 +33,15 @@ public class LearningResourceAssociation {
     @Column(name = "topic", length = 100)
     private String topic;
 
+    @Column(name = "semester_id")
+    private Long semesterId;
+
+    @Column(name = "subject_id")
+    private Long subjectId;
+
+    @Column(name = "topic_id")
+    private Long topicId;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "resource_type", nullable = false, length = 30)
     private LearningResourceType resourceType = LearningResourceType.EXTERNAL_URL;
@@ -173,6 +182,30 @@ public class LearningResourceAssociation {
 
     public void setStudiedAt(Instant studiedAt) {
         this.studiedAt = studiedAt;
+    }
+
+    public Long getSemesterId() {
+        return semesterId;
+    }
+
+    public void setSemesterId(Long semesterId) {
+        this.semesterId = semesterId;
+    }
+
+    public Long getSubjectId() {
+        return subjectId;
+    }
+
+    public void setSubjectId(Long subjectId) {
+        this.subjectId = subjectId;
+    }
+
+    public Long getTopicId() {
+        return topicId;
+    }
+
+    public void setTopicId(Long topicId) {
+        this.topicId = topicId;
     }
 
     public Instant getCreatedAt() {

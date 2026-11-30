@@ -22,6 +22,9 @@ public class DocumentResponse {
     private boolean ocrRequired;
     private String errorMessage;
     private Long folderId;
+    private Long semesterId;
+    private Long subjectId;
+    private Long topicId;
     private boolean isFavorite;
     private boolean isPinned;
     private boolean isArchived;
@@ -50,6 +53,9 @@ public class DocumentResponse {
         resp.setOcrRequired(doc.isOcrRequired());
         resp.setErrorMessage(doc.getErrorMessage());
         resp.setFolderId(doc.getFolderId());
+        resp.setSemesterId(doc.getSemesterId());
+        resp.setSubjectId(doc.getSubjectId());
+        resp.setTopicId(doc.getTopicId());
         resp.setFavorite(doc.isFavorite());
         resp.setPinned(doc.isPinned());
         resp.setArchived(doc.isArchived());
@@ -67,6 +73,30 @@ public class DocumentResponse {
 
     public void setFolderId(Long folderId) {
         this.folderId = folderId;
+    }
+
+    public Long getSemesterId() {
+        return semesterId;
+    }
+
+    public void setSemesterId(Long semesterId) {
+        this.semesterId = semesterId;
+    }
+
+    public Long getSubjectId() {
+        return subjectId;
+    }
+
+    public void setSubjectId(Long subjectId) {
+        this.subjectId = subjectId;
+    }
+
+    public Long getTopicId() {
+        return topicId;
+    }
+
+    public void setTopicId(Long topicId) {
+        this.topicId = topicId;
     }
 
     public boolean isFavorite() {

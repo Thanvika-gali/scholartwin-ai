@@ -25,9 +25,13 @@ public class LearningRoadmapController {
     }
 
     @GetMapping("/roadmaps")
-    public ResponseEntity<List<RoadmapDtos.LearningRoadmapResponse>> getRoadmaps(Authentication authentication) {
+    public ResponseEntity<List<RoadmapDtos.LearningRoadmapResponse>> getRoadmaps(
+            Authentication authentication,
+            @RequestParam(required = false) Long semesterId,
+            @RequestParam(required = false) Long subjectId
+    ) {
         User user = userService.getByEmail(authentication.getName());
-        return ResponseEntity.ok(roadmapService.getRoadmaps(user));
+        return ResponseEntity.ok(roadmapService.getRoadmaps(user, semesterId, subjectId));
     }
 
     @PostMapping("/roadmaps")

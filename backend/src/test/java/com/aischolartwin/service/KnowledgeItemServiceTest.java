@@ -56,7 +56,7 @@ class KnowledgeItemServiceTest {
 
         when(userRepository.findByEmailIgnoreCase("shannon@mit.edu")).thenReturn(Optional.of(testUser));
         when(knowledgeItemRepository.save(any(KnowledgeItem.class))).thenAnswer(inv -> {
-            KnowledgeItem item = inv.getArgument(0);
+            KnowledgeItem item = inv.getArgument(0, KnowledgeItem.class);
             item.setId(100L);
             return item;
         });
@@ -84,7 +84,7 @@ class KnowledgeItemServiceTest {
 
         when(userRepository.findByEmailIgnoreCase("shannon@mit.edu")).thenReturn(Optional.of(testUser));
         when(knowledgeItemRepository.save(any(KnowledgeItem.class))).thenAnswer(inv -> {
-            KnowledgeItem item = inv.getArgument(0);
+            KnowledgeItem item = inv.getArgument(0, KnowledgeItem.class);
             item.setId(101L);
             return item;
         });

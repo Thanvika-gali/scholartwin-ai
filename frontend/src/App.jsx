@@ -17,6 +17,7 @@ import CareerHubPage from './pages/CareerHubPage';
 import LearningHubPage from './pages/LearningHubPage';
 import IntelligenceHubPage from './pages/IntelligenceHubPage';
 import ProfilePage from './pages/ProfilePage';
+import AiTwinPage from './pages/AiTwinPage';
 
 function PublicLayout({ children }) {
   return (
@@ -123,6 +124,16 @@ export default function App() {
                 <ProtectedRoute>
                   <AppLayout>
                     <IntelligenceHubPage />
+                  </AppLayout>
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/ai-twin"
+              element={
+                <ProtectedRoute>
+                  <AppLayout>
+                    <AiTwinPage />
                   </AppLayout>
                 </ProtectedRoute>
               }

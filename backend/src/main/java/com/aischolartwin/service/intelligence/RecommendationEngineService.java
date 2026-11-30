@@ -6,8 +6,6 @@ import com.aischolartwin.entity.intelligence.AIRecommendation;
 import com.aischolartwin.entity.intelligence.RecommendationCategory;
 import com.aischolartwin.entity.intelligence.RecommendationPriority;
 import com.aischolartwin.entity.intelligence.RecommendationStatus;
-import com.aischolartwin.entity.learning.LearningProfile;
-import com.aischolartwin.entity.learning.SpacedRevisionItem;
 import com.aischolartwin.entity.learning.TaskStatus;
 import com.aischolartwin.exception.ResourceNotFoundException;
 import com.aischolartwin.repository.intelligence.AIRecommendationRepository;

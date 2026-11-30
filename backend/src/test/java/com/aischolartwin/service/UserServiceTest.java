@@ -53,7 +53,7 @@ class UserServiceTest {
         User user = new User("Old Name", "scholar@mit.edu", "hash", Role.USER);
         user.setId(56L);
         when(userRepository.findByEmailIgnoreCase("scholar@mit.edu")).thenReturn(Optional.of(user));
-        when(userRepository.save(any(User.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(userRepository.save(any(User.class))).thenAnswer(invocation -> invocation.getArgument(0, User.class));
 
         UpdateProfileRequest request = new UpdateProfileRequest("New Scholar Name");
         UserResponse response = userService.updateProfile("scholar@mit.edu", request);

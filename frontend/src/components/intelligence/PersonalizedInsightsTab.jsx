@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
-import Card, { CardHeader, CardTitle, CardContent } from '../ui/Card';
+import Card, { CardContent } from '../ui/Card';
 import Button from '../ui/Button';
-import Badge from '../ui/Badge';
 import { getImportanceBadgeStyle } from '../../utils/intelligenceValidation';
 
 export default function PersonalizedInsightsTab({
@@ -9,7 +8,7 @@ export default function PersonalizedInsightsTab({
   isLoading,
   onRefreshInsights,
   onDismissInsight,
-  onNavigateTab,
+  _onNavigateTab,
 }) {
   const [selectedCategory, setSelectedCategory] = useState('ALL');
 

@@ -4,6 +4,12 @@ import Button from '../ui/Button';
 import Input from '../ui/Input';
 import { validateRevisionForm } from '../../utils/dsaValidation';
 
+function formatDate(daysAhead = 0) {
+  const d = new Date();
+  d.setDate(d.getDate() + daysAhead);
+  return d.toISOString().split('T')[0];
+}
+
 export default function ScheduleRevisionModal({
   isOpen,
   onClose,
@@ -11,12 +17,6 @@ export default function ScheduleRevisionModal({
   problem = null,
   isSaving = false,
 }) {
-  const formatDate = (daysAhead = 0) => {
-    const d = new Date();
-    d.setDate(d.getDate() + daysAhead);
-    return d.toISOString().split('T')[0];
-  };
-
   const [form, setForm] = useState({
     scheduledDate: formatDate(3),
     revisionNotes: '',

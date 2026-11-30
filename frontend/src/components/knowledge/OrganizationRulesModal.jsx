@@ -20,7 +20,7 @@ export default function OrganizationRulesModal({
   const [conditionValue, setConditionValue] = useState('');
   const [autoMove, setAutoMove] = useState(false);
   const [suggestedTags, setSuggestedTags] = useState('');
-  const [priority, setPriority] = useState(1);
+  const [priority, _setPriority] = useState(1);
   const [isSaving, setIsSaving] = useState(false);
 
   const loadRules = async () => {

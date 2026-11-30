@@ -148,7 +148,7 @@ class LearningAssessmentServiceTest {
 
         when(assessmentRepository.findDetailedByIdAndUser(20L, testUser)).thenReturn(Optional.of(assessment));
         when(attemptRepository.save(any(AssessmentAttempt.class))).thenAnswer(inv -> {
-            AssessmentAttempt a = inv.getArgument(0);
+            AssessmentAttempt a = inv.getArgument(0, AssessmentAttempt.class);
             a.setId(999L);
             return a;
         });

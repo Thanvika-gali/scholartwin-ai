@@ -13,6 +13,9 @@ import java.util.Optional;
 @Repository
 public interface LearningResourceAssociationRepository extends JpaRepository<LearningResourceAssociation, Long> {
     List<LearningResourceAssociation> findByUserOrderByCreatedAtDesc(User user);
+    List<LearningResourceAssociation> findByUserAndSemesterIdOrderByCreatedAtDesc(User user, Long semesterId);
+    List<LearningResourceAssociation> findByUserAndSubjectIdOrderByCreatedAtDesc(User user, Long subjectId);
+    List<LearningResourceAssociation> findByUserAndSubjectIdAndTopicIdOrderByCreatedAtDesc(User user, Long subjectId, Long topicId);
     List<LearningResourceAssociation> findByUserAndTask(User user, LearningTask task);
     List<LearningResourceAssociation> findByUserAndTopicIgnoreCase(User user, String topic);
     List<LearningResourceAssociation> findByUserAndResourceType(User user, LearningResourceType resourceType);

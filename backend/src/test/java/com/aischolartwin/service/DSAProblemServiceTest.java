@@ -63,11 +63,10 @@ class DSAProblemServiceTest {
                 "Single pass hash table",
                 "O(N)",
                 "O(N)",
-                false
-        );
+                false);
 
         when(problemRepository.save(any(DSAProblem.class))).thenAnswer(invocation -> {
-            DSAProblem p = invocation.getArgument(0);
+            DSAProblem p = invocation.getArgument(0, DSAProblem.class);
             p.setId(1L);
             return p;
         });
@@ -96,8 +95,7 @@ class DSAProblemServiceTest {
                 "Arrays",
                 null,
                 DSAStatus.NOT_STARTED,
-                null, null, null, null, false
-        );
+                null, null, null, null, false);
 
         assertThrows(InvalidPayloadException.class, () -> problemService.createProblem(testUser, request));
         verify(problemRepository, never()).save(any());
@@ -114,8 +112,7 @@ class DSAProblemServiceTest {
                 "Strings",
                 null,
                 DSAStatus.NOT_STARTED,
-                null, null, null, null, false
-        );
+                null, null, null, null, false);
 
         assertThrows(InvalidPayloadException.class, () -> problemService.createProblem(testUser, request));
         verify(problemRepository, never()).save(any());
@@ -137,7 +134,8 @@ class DSAProblemServiceTest {
         existing.setStatus(DSAStatus.NOT_STARTED);
 
         when(problemRepository.findByIdAndUser(5L, testUser)).thenReturn(Optional.of(existing));
-        when(problemRepository.save(any(DSAProblem.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(problemRepository.save(any(DSAProblem.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0, DSAProblem.class));
 
         DSAProblemRequest updateReq = new DSAProblemRequest(
                 "New Title",
@@ -151,8 +149,7 @@ class DSAProblemServiceTest {
                 "Bottom up DP",
                 "O(N^2)",
                 "O(N)",
-                true
-        );
+                true);
 
         DSAProblemResponse updated = problemService.updateProblem(testUser, 5L, updateReq);
 
@@ -164,4 +161,3 @@ class DSAProblemServiceTest {
         assertTrue(updated.revisionRequired());
     }
 }
-

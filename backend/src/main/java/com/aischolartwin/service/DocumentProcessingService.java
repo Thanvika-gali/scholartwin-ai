@@ -76,9 +76,16 @@ public class DocumentProcessingService {
                     if (ocrService.isAvailable()) {
                         log.info("Running OCR for scanned/low-text PDF document ID {}", document.getId());
                         boolean anyOcrApplied = false;
+                        int ocrPageCount = 0;
+                        int maxOcrPages = extractionResult.getTotalCharacters() == 0 ? 25 : 5;
 
                         for (ExtractedPage page : extractionResult.getPages()) {
                             if (page.isLowText()) {
+                                if (ocrPageCount >= maxOcrPages) {
+                                    log.info("Reached maximum OCR page evaluation limit ({}) for document ID {}", maxOcrPages, document.getId());
+                                    break;
+                                }
+                                ocrPageCount++;
                                 String ocrText = ocrService.recognizePage(file, page.getPageNumber());
                                 if (ocrText != null && !ocrText.isBlank()) {
                                     page.setText(ocrText);

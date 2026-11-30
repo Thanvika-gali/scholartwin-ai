@@ -8,15 +8,11 @@ export default function ResourceCard({
   onSelectResource,
   onToggleFavorite,
   onTogglePin,
-  onToggleArchive,
-  onDeleteResource,
-  onMoveResource,
+  _onToggleArchive,
+  _onDeleteResource,
+  _onMoveResource,
   viewMode = 'grid', // 'grid' | 'list'
 }) {
-  const isDocument = resource.resourceType === 'DOCUMENT';
-  const isLink = resource.resourceType === 'LINK';
-  const isNote = resource.resourceType === 'NOTE';
-
   const typeConfig = {
     DOCUMENT: {
       badge: 'teal',
