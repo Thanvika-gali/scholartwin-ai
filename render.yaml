@@ -17,8 +17,21 @@ services:
       - key: SPRING_PROFILES_ACTIVE
         value: prod
 
-      # MySQL Database Connection (Provided by your Cloud MySQL instance)
-      # Example: jdbc:mysql://<host>:<port>/<database>?useSSL=true&allowPublicKeyRetrieval=true&serverTimezone=UTC
+      # Database Connection (TiDB Cloud Starter or Cloud MySQL)
+      - key: DB_HOST
+        sync: false
+      - key: DB_PORT
+        value: "4000"
+      - key: DB_NAME
+        value: ai_scholartwin
+      - key: DB_USERNAME
+        sync: false
+      - key: DB_PASSWORD
+        sync: false
+      - key: DB_SSL_MODE
+        value: VERIFY_IDENTITY
+
+      # Fallback / Direct Datasource URL support
       - key: SPRING_DATASOURCE_URL
         sync: false
       - key: SPRING_DATASOURCE_USERNAME
