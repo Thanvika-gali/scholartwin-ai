@@ -5,6 +5,8 @@ import com.aischolartwin.entity.learning.RevisionItemType;
 import com.aischolartwin.entity.learning.RevisionStatus;
 import com.aischolartwin.entity.learning.SpacedRevisionItem;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.time.LocalDate;
@@ -24,4 +26,7 @@ public interface SpacedRevisionItemRepository extends JpaRepository<SpacedRevisi
     long countByUserAndSemesterId(User user, Long semesterId);
     long countByUserAndSubjectId(User user, Long subjectId);
     long countByUser(User user);
+
+    @Query("SELECT r.subjectId, COUNT(r) FROM SpacedRevisionItem r WHERE r.user = :user AND r.subjectId IS NOT NULL GROUP BY r.subjectId")
+    List<Object[]> countGroupedBySubjectId(@Param("user") User user);
 }

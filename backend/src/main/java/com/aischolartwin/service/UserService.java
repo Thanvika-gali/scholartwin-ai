@@ -7,6 +7,8 @@ import com.aischolartwin.exception.UserNotFoundException;
 import com.aischolartwin.repository.*;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -42,6 +44,9 @@ public class UserService {
     private final CareerSkillRepository careerSkillRepository;
     private final JobDescriptionAnalysisRepository jobDescriptionAnalysisRepository;
     private final CareerActionRepository careerActionRepository;
+
+    @PersistenceContext
+    private EntityManager entityManager;
 
     @Autowired
     public UserService(UserRepository userRepository,
@@ -215,10 +220,11 @@ public class UserService {
         // Validate content type
         String contentType = file.getContentType();
         if (contentType == null || (!contentType.equalsIgnoreCase("image/jpeg")
+                && !contentType.equalsIgnoreCase("image/jpg")
                 && !contentType.equalsIgnoreCase("image/png")
                 && !contentType.equalsIgnoreCase("image/webp")
                 && !contentType.equalsIgnoreCase("image/gif"))) {
-            throw new InvalidPayloadException("Invalid image format. Allowed formats: JPEG, PNG, WEBP, GIF.");
+            throw new InvalidPayloadException("Invalid image format. Allowed formats: JPEG, JPG, PNG, WEBP, GIF.");
         }
 
         String extension = switch (contentType.toLowerCase()) {
@@ -359,49 +365,132 @@ public class UserService {
         User user = getByEmail(email);
         log.warn("Initiating account deletion for user: {}", email);
 
-        // 1. Delete Documents & Disk Files
-        List<Document> documents = documentRepository.findByUserOrderByUpdatedAtDesc(user);
-        for (Document doc : documents) {
-            chunkRepository.deleteByDocument(doc);
-            if (doc.getStoragePath() != null) {
-                storageService.delete(doc.getStoragePath());
+        List<String> filesToDelete = new ArrayList<>();
+
+        // 1. Delete Documents & Chunks (defer disk file removal until DB delete succeeds)
+        if (documentRepository != null) {
+            List<Document> documents = documentRepository.findByUserOrderByUpdatedAtDesc(user);
+            for (Document doc : documents) {
+                if (chunkRepository != null) {
+                    chunkRepository.deleteByDocument(doc);
+                }
+                if (doc.getStoragePath() != null) {
+                    filesToDelete.add(doc.getStoragePath());
+                }
             }
+            documentRepository.deleteAll(documents);
         }
-        documentRepository.deleteAll(documents);
 
-        // 2. Delete Resumes & Physical Disk Files
-        List<Resume> resumes = resumeRepository.findByUserOrderByCreatedAtDesc(user);
-        for (Resume resume : resumes) {
-            resumeAnalysisRepository.deleteByResume(resume);
-            if (resume.getStoragePath() != null) {
-                storageService.delete(resume.getStoragePath());
+        // 2. Delete Resumes & Career Modules
+        if (jobDescriptionAnalysisRepository != null) {
+            jobDescriptionAnalysisRepository.deleteAll(jobDescriptionAnalysisRepository.findByUserOrderByCreatedAtDesc(user));
+        }
+        if (resumeRepository != null) {
+            List<Resume> resumes = resumeRepository.findByUserOrderByCreatedAtDesc(user);
+            for (Resume resume : resumes) {
+                if (resumeAnalysisRepository != null) {
+                    resumeAnalysisRepository.deleteByResume(resume);
+                }
+                if (resume.getStoragePath() != null) {
+                    filesToDelete.add(resume.getStoragePath());
+                }
             }
+            resumeRepository.deleteAll(resumes);
         }
-        resumeRepository.deleteAll(resumes);
+        if (careerActionRepository != null) {
+            careerActionRepository.deleteAll(careerActionRepository.findByUserOrderBySuggestedDeadlineAscCreatedAtDesc(user));
+        }
+        if (careerSkillRepository != null) {
+            careerSkillRepository.deleteAll(careerSkillRepository.findByUserOrderByCategoryAscSkillNameAsc(user));
+        }
 
-        // 3. Delete Career Modules
-        jobDescriptionAnalysisRepository.deleteAll(jobDescriptionAnalysisRepository.findByUserOrderByCreatedAtDesc(user));
-        careerActionRepository.deleteAll(careerActionRepository.findByUserOrderBySuggestedDeadlineAscCreatedAtDesc(user));
-        careerSkillRepository.deleteAll(careerSkillRepository.findByUserOrderByCategoryAscSkillNameAsc(user));
+        // 3. Delete DSA Modules
+        if (dsaAttemptRepository != null) {
+            dsaAttemptRepository.deleteAll(dsaAttemptRepository.findByUserOrderByAttemptDateDescCreatedAtDesc(user));
+        }
+        if (dsaRevisionRepository != null) {
+            dsaRevisionRepository.deleteAll(dsaRevisionRepository.findByUserOrderByScheduledDateAsc(user));
+        }
+        if (dsaProblemRepository != null) {
+            dsaProblemRepository.deleteAll(dsaProblemRepository.findByUserOrderByUpdatedAtDesc(user));
+        }
 
-        // 4. Delete DSA Modules
-        dsaAttemptRepository.deleteAll(dsaAttemptRepository.findByUserOrderByAttemptDateDescCreatedAtDesc(user));
-        dsaRevisionRepository.deleteAll(dsaRevisionRepository.findByUserOrderByScheduledDateAsc(user));
-        dsaProblemRepository.deleteAll(dsaProblemRepository.findByUserOrderByUpdatedAtDesc(user));
+        // 4. Delete Knowledge Hub child metadata, folders & items
+        if (entityManager != null) {
+            entityManager.flush();
+            List<String> knowledgeCleanupQueries = List.of(
+                    "DELETE FROM KnowledgeViewHistory x WHERE x.user = :user",
+                    "DELETE FROM KnowledgeResourceRelation x WHERE x.user = :user",
+                    "DELETE FROM KnowledgeResourceTag x WHERE x.tag IN (SELECT t FROM KnowledgeTag t WHERE t.user = :user)",
+                    "DELETE FROM KnowledgeTag x WHERE x.user = :user",
+                    "DELETE FROM KnowledgeCollectionItem x WHERE x.collection IN (SELECT c FROM KnowledgeCollection c WHERE c.user = :user)",
+                    "DELETE FROM KnowledgeCollection x WHERE x.user = :user",
+                    "DELETE FROM KnowledgeOrganizationSuggestion x WHERE x.user = :user",
+                    "DELETE FROM KnowledgeOrganizationRule x WHERE x.user = :user"
+            );
+            for (String jpql : knowledgeCleanupQueries) {
+                entityManager.createQuery(jpql).setParameter("user", user).executeUpdate();
+            }
+            entityManager.createQuery("UPDATE KnowledgeFolder x SET x.parent = null WHERE x.user = :user")
+                    .setParameter("user", user).executeUpdate();
+            entityManager.createQuery("DELETE FROM KnowledgeFolder x WHERE x.user = :user")
+                    .setParameter("user", user).executeUpdate();
+        }
+        if (knowledgeItemRepository != null) {
+            knowledgeItemRepository.deleteAll(knowledgeItemRepository.findByUserOrderByUpdatedAtDesc(user));
+        }
 
-        // 5. Delete Knowledge Hub
-        knowledgeItemRepository.deleteAll(knowledgeItemRepository.findByUserOrderByUpdatedAtDesc(user));
+        // 5. Delete Intelligence & Learning Module Entities in FK-safe order
+        if (entityManager != null) {
+            List<String> domainCleanupQueries = List.of(
+                    "DELETE FROM AIInteractionLog x WHERE x.user = :user",
+                    "DELETE FROM AIRecommendation x WHERE x.user = :user",
+                    "DELETE FROM InsightEvidence x WHERE x.insight IN (SELECT i FROM Insight i WHERE i.user = :user)",
+                    "DELETE FROM Insight x WHERE x.user = :user",
+                    "DELETE FROM KnowledgeRelationship x WHERE x.user = :user",
+                    "DELETE FROM KnowledgeNode x WHERE x.user = :user",
+                    "DELETE FROM UserMemory x WHERE x.user = :user",
+                    "DELETE FROM MemoryPreference x WHERE x.user = :user",
+                    "DELETE FROM RevisionAttempt x WHERE x.user = :user",
+                    "DELETE FROM SpacedRevisionItem x WHERE x.user = :user",
+                    "DELETE FROM AssessmentAttempt x WHERE x.user = :user",
+                    "DELETE FROM AssessmentQuestion x WHERE x.assessment IN (SELECT a FROM LearningAssessment a WHERE a.user = :user)",
+                    "DELETE FROM LearningAssessment x WHERE x.user = :user",
+                    "DELETE FROM LearningResourceAssociation x WHERE x.user = :user",
+                    "DELETE FROM LearningTask x WHERE x.user = :user",
+                    "DELETE FROM RoadmapPhase x WHERE x.roadmap IN (SELECT r FROM LearningRoadmap r WHERE r.user = :user)",
+                    "DELETE FROM LearningRoadmap x WHERE x.user = :user",
+                    "DELETE FROM StudySession x WHERE x.user = :user",
+                    "DELETE FROM PlannerTask x WHERE x.user = :user",
+                    "DELETE FROM LearningGoal x WHERE x.user = :user",
+                    "DELETE FROM LearningProfile x WHERE x.user = :user",
+                    "DELETE FROM SubjectTopic x WHERE x.user = :user",
+                    "DELETE FROM Subject x WHERE x.user = :user",
+                    "DELETE FROM Semester x WHERE x.user = :user"
+            );
+            for (String jpql : domainCleanupQueries) {
+                entityManager.createQuery(jpql).setParameter("user", user).executeUpdate();
+            }
+            entityManager.flush();
+        }
 
-        // 6. Delete Avatar if stored locally
+        // 6. Queue Avatar filename if stored locally
         if (user.getAvatarUrl() != null && user.getAvatarUrl().startsWith("/api/users/avatar/")) {
-            String oldFilename = user.getAvatarUrl().substring("/api/users/avatar/".length());
-            try {
-                storageService.delete(oldFilename);
-            } catch (Exception ignored) {}
+            filesToDelete.add(user.getAvatarUrl().substring("/api/users/avatar/".length()));
         }
 
-        // 7. Delete User Entity
+        // 7. Delete User Entity & flush before deleting physical files
         userRepository.delete(user);
+        userRepository.flush();
+
+        if (storageService != null) {
+            for (String path : filesToDelete) {
+                try {
+                    storageService.delete(path);
+                } catch (Exception ignored) {
+                }
+            }
+        }
         log.info("User account {} and all associated entities successfully deleted.", email);
     }
 

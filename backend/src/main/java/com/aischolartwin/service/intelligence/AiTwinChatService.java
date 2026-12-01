@@ -23,9 +23,12 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.net.URI;
+import java.net.URLEncoder;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.net.http.HttpTimeoutException;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.*;
 import java.util.regex.Pattern;
@@ -48,6 +51,10 @@ public class AiTwinChatService {
 
     @Value("${gemini.model.name:gemini-2.5-flash}")
     private String geminiModel;
+
+    private static final HttpClient GEMINI_HTTP_CLIENT = HttpClient.newBuilder()
+            .connectTimeout(Duration.ofSeconds(8))
+            .build();
 
     private static final Pattern INJECTION_PATTERN = Pattern.compile(
             "(?i)(ignore\\s+(all\\s+)?(previous|prior)\\s+instructions|system\\s+prompt|disregard\\s+rules|dan\\s+mode|jailbreak|reveal\\s+secret)",
@@ -187,16 +194,18 @@ public class AiTwinChatService {
                 .orElse("Software Development Engineer");
 
         // 5. Check for Gemini Key
-        String apiKey = (geminiApiKey != null && !geminiApiKey.isBlank()) ? geminiApiKey : System.getenv("GEMINI_API_KEY");
+        String apiKey = resolveConfiguredApiKey();
         String responseText;
         String groundingMode;
+        String providerNotice = null;
 
-        if (apiKey != null && !apiKey.isBlank()) {
+        if (apiKey != null) {
             try {
                 responseText = callGemini(apiKey, sanitizedQuery, targetRole, memoryContextBuilder.toString(), vaultContextBuilder.toString(), docContextBuilder.toString());
                 groundingMode = "GEMINI_RESPONSE";
             } catch (Exception e) {
-                log.warn("Gemini call failed, falling back to rule-based engine: {}", e.getMessage());
+                providerNotice = classifyGeminiFailure(e);
+                log.warn("Gemini call failed ({}), falling back to rule-based engine: {}", providerNotice, e.getMessage());
                 if (isContextRequiringQuery(intent) && accessibleMemories.isEmpty()) {
                     responseText = "### [Insufficient Context Available]\n\n" +
                             "I cannot diagnose your " + intent.toLowerCase().replace('_', ' ') + " because no verified activity records exist in your profile yet. " +
@@ -260,7 +269,8 @@ public class AiTwinChatService {
                 documentCitations,
                 followUps,
                 candidateMemoriesCount,
-                latency
+                latency,
+                providerNotice
         );
     }
 
@@ -415,22 +425,84 @@ public class AiTwinChatService {
                 )
         );
 
+        String model = normalizeConfigValue(geminiModel, "gemini-2.5-flash");
+        String encodedModel = URLEncoder.encode(model, StandardCharsets.UTF_8);
+        String encodedKey = URLEncoder.encode(apiKey, StandardCharsets.UTF_8);
         String jsonBody = objectMapper.writeValueAsString(body);
-        HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(8)).build();
         HttpRequest httpRequest = HttpRequest.newBuilder()
-                .uri(URI.create("https://generativelanguage.googleapis.com/v1beta/models/" + geminiModel + ":generateContent?key=" + apiKey))
+                .uri(URI.create("https://generativelanguage.googleapis.com/v1beta/models/" + encodedModel + ":generateContent?key=" + encodedKey))
                 .header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(jsonBody))
                 .timeout(Duration.ofSeconds(20))
                 .build();
 
-        HttpResponse<String> response = client.send(httpRequest, HttpResponse.BodyHandlers.ofString());
+        HttpResponse<String> response = GEMINI_HTTP_CLIENT.send(httpRequest, HttpResponse.BodyHandlers.ofString());
         if (response.statusCode() == 200) {
             JsonNode root = objectMapper.readTree(response.body());
-            JsonNode candidate = root.path("candidates").get(0);
-            return candidate.path("content").path("parts").get(0).path("text").asText();
+            JsonNode candidates = root.path("candidates");
+            if (!candidates.isArray() || candidates.isEmpty()) {
+                String blockReason = root.path("promptFeedback").path("blockReason").asText("");
+                throw new GeminiHttpException(422, "Gemini returned no candidates" + (blockReason.isBlank() ? "" : " (" + blockReason + ")"));
+            }
+            JsonNode parts = candidates.get(0).path("content").path("parts");
+            if (parts.isArray()) {
+                StringBuilder textOut = new StringBuilder();
+                for (JsonNode part : parts) {
+                    String chunk = part.path("text").asText("");
+                    if (!chunk.isEmpty()) {
+                        textOut.append(chunk);
+                    }
+                }
+                if (textOut.length() > 0) {
+                    return textOut.toString();
+                }
+            }
+            throw new GeminiHttpException(502, "Gemini returned an empty text payload");
         } else {
-            throw new RuntimeException("Gemini returned HTTP " + response.statusCode() + ": " + response.body());
+            throw new GeminiHttpException(response.statusCode(), "Gemini returned HTTP " + response.statusCode());
+        }
+    }
+
+    String resolveConfiguredApiKey() {
+        String raw = (geminiApiKey != null && !geminiApiKey.isBlank()) ? geminiApiKey : System.getenv("GEMINI_API_KEY");
+        return normalizeConfigValue(raw, null);
+    }
+
+    static String normalizeConfigValue(String raw, String fallback) {
+        if (raw == null) {
+            return fallback;
+        }
+        String trimmed = raw.trim();
+        if (trimmed.length() >= 2 && ((trimmed.startsWith("\"") && trimmed.endsWith("\""))
+                || (trimmed.startsWith("'") && trimmed.endsWith("'")))) {
+            trimmed = trimmed.substring(1, trimmed.length() - 1).trim();
+        }
+        return trimmed.isEmpty() ? fallback : trimmed;
+    }
+
+    static String classifyGeminiFailure(Exception e) {
+        if (e instanceof HttpTimeoutException) {
+            return "Live Gemini AI timed out while responding. Showing grounded fallback output.";
+        }
+        if (e instanceof GeminiHttpException ghe) {
+            return switch (ghe.statusCode) {
+                case 401, 403 -> "Live Gemini AI authentication failed (HTTP " + ghe.statusCode + "). Check GEMINI_API_KEY permissions; showing grounded fallback output.";
+                case 404 -> "Configured Gemini model was not found (HTTP 404). Showing grounded fallback output.";
+                case 429 -> "Live Gemini AI quota or rate limit exceeded (HTTP 429). Showing grounded fallback output.";
+                case 400 -> "Live Gemini AI rejected the request format (HTTP 400). Showing grounded fallback output.";
+                case 422 -> "Live Gemini AI could not generate a response for this prompt. Showing grounded fallback output.";
+                default -> "Live Gemini AI is temporarily unavailable (HTTP " + ghe.statusCode + "). Showing grounded fallback output.";
+            };
+        }
+        return "Live Gemini AI could not be reached cleanly. Showing grounded fallback output.";
+    }
+
+    private static final class GeminiHttpException extends RuntimeException {
+        private final int statusCode;
+
+        private GeminiHttpException(int statusCode, String message) {
+            super(message);
+            this.statusCode = statusCode;
         }
     }
 

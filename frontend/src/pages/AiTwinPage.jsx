@@ -133,6 +133,12 @@ export default function AiTwinPage() {
         id: Date.now() + 1,
         sender: 'ASSISTANT',
         message: response.reply || response.response || response.message || 'I processed your request.',
+        groundingMode: response.groundingMode || null,
+        providerNotice:
+          response.providerNotice ||
+          (response.groundingMode === 'PROVIDER_UNAVAILABLE'
+            ? 'Live Gemini AI was temporarily unavailable. Showing grounded fallback response.'
+            : null),
         groundedMemories: response.groundedMemories || [],
         citations: response.documentCitations || response.citations || [],
         suggestedFollowUps: response.suggestedFollowUps || [],
@@ -296,7 +302,14 @@ export default function AiTwinPage() {
                     {isUser ? (
                       <div className="whitespace-pre-wrap font-sans">{msg.message}</div>
                     ) : (
-                      <MarkdownRenderer content={msg.message} />
+                      <>
+                        {msg.providerNotice && (
+                          <div className="mb-2.5 px-2.5 py-1.5 rounded-lg bg-status-warning-bg/70 border border-status-warning/30 text-[11px] text-status-warning">
+                            {msg.providerNotice}
+                          </div>
+                        )}
+                        <MarkdownRenderer content={msg.message} />
+                      </>
                     )}
 
                     {/* Citations & Sources (if available) */}

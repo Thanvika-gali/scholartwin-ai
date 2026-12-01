@@ -354,4 +354,25 @@ class AiTwinChatServiceTest {
                 assertFalse(response.response().contains("Distributed_Systems"),
                                 "Must not fabricate an answer from unrelated study materials");
         }
+
+        @Test
+        @DisplayName("Gemini config normalization trims whitespace and accidental quotes")
+        void geminiConfigNormalization_trimsWhitespaceAndQuotes() {
+                assertEquals("AIzaTestKey123", AiTwinChatService.normalizeConfigValue("  \"AIzaTestKey123\" \n", null));
+                assertEquals("gemini-2.5-flash", AiTwinChatService.normalizeConfigValue("  'gemini-2.5-flash' ", "gemini-2.5-flash"));
+                assertNull(AiTwinChatService.normalizeConfigValue("   ", null));
+        }
+
+        @Test
+        @DisplayName("Gemini failure classification returns clear user notice without exposing secrets")
+        void geminiFailureClassification_returnsActionableNoticeWithoutSecrets() {
+                String authMsg = AiTwinChatService.classifyGeminiFailure(
+                                new RuntimeException("Generic exception")
+                );
+                assertTrue(authMsg.contains("grounded fallback"));
+
+                Exception timeout = new java.net.http.HttpTimeoutException("request timed out");
+                String timeoutMsg = AiTwinChatService.classifyGeminiFailure(timeout);
+                assertTrue(timeoutMsg.contains("timed out"));
+        }
 }

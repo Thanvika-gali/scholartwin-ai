@@ -1,8 +1,6 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useSearchParams, Link } from 'react-router-dom';
 import {
-  fetchLearningProfileApi,
-  updateLearningProfileApi,
   fetchLearningGapsApi,
   fetchLearningRoadmapsApi,
   createLearningRoadmapApi,
@@ -31,7 +29,6 @@ import {
   associateLearningResourceApi,
   markResourceStudiedApi,
   deleteLearningResourceApi,
-  fetchLearningAnalyticsApi,
   fetchKnowledgeResourcesApi,
   // Semester & Subject APIs
   fetchSemestersApi,
@@ -87,8 +84,10 @@ export default function LearningHubPage() {
   const [activeTab, setActiveTab] = useState(() => resolveActiveTab(urlTab));
   const [planSubView, setPlanSubView] = useState(() => (urlTab === 'planner' ? 'planner' : 'roadmaps'));
 
-  // Loading states: only initial mount triggers full-page skeleton; background refreshes are silent!
+  // Loading states: only initial mount triggers full-page skeleton; non-active tabs lazy-load once!
   const [initialLoading, setInitialLoading] = useState(true);
+  const [tabLoading, setTabLoading] = useState(false);
+  const loadedSectionsRef = useRef(new Set());
   const [error, setError] = useState(null);
   const [successMessage, setSuccessMessage] = useState(null);
 
@@ -119,8 +118,6 @@ export default function LearningHubPage() {
   });
 
   // Other feature states
-  const [profile, setProfile] = useState(null);
-  const [_analytics, setAnalytics] = useState(null);
   const [dailyPlan, setDailyPlan] = useState(null);
   const [plannerDate, setPlannerDate] = useState(() => new Date().toISOString().split('T')[0]);
   const [revisionQueue, setRevisionQueue] = useState(null);
@@ -171,38 +168,86 @@ export default function LearningHubPage() {
     }
   }, []);
 
-  // Main Data Loader with silent background updates
+  const ensureSectionData = useCallback(async (section) => {
+    if (!section || section === 'subjects' || loadedSectionsRef.current.has(section)) {
+      return;
+    }
+    setTabLoading(true);
+    try {
+      if (section === 'plan') {
+        const [roadmapsRes, planRes] = await Promise.allSettled([
+          fetchLearningRoadmapsApi(),
+          fetchDailyPlanApi(plannerDate),
+        ]);
+        if (roadmapsRes.status === 'fulfilled') {
+          const list = roadmapsRes.value || [];
+          setRoadmaps(list);
+          loadedSectionsRef.current.add('roadmaps');
+          if (list.length > 0) {
+            loadRoadmapDetail(list[0].id);
+          }
+        }
+        if (planRes.status === 'fulfilled') {
+          setDailyPlan(planRes.value);
+        }
+        loadedSectionsRef.current.add('plan');
+      } else if (section === 'assessments') {
+        const historyRes = await fetchAssessmentHistoryApi();
+        setAttemptHistory(historyRes || []);
+        loadedSectionsRef.current.add('assessments');
+      } else if (section === 'revision') {
+        const revisionRes = await fetchRevisionQueueApi();
+        setRevisionQueue(revisionRes);
+        loadedSectionsRef.current.add('revision');
+      } else if (section === 'radar') {
+        const gapsRes = await fetchLearningGapsApi();
+        setGaps(gapsRes);
+        loadedSectionsRef.current.add('radar');
+      } else if (section === 'materials') {
+        const resourcesRes = await fetchLearningResourcesApi();
+        setResources(resourcesRes || []);
+        loadedSectionsRef.current.add('materials');
+      } else if (section === 'subjectDetail') {
+        const tasks = [];
+        if (!loadedSectionsRef.current.has('roadmaps')) {
+          tasks.push(
+            fetchLearningRoadmapsApi().then((list) => {
+              setRoadmaps(list || []);
+              loadedSectionsRef.current.add('roadmaps');
+            })
+          );
+        }
+        if (!loadedSectionsRef.current.has('revision')) {
+          tasks.push(
+            fetchRevisionQueueApi().then((rev) => {
+              setRevisionQueue(rev);
+              loadedSectionsRef.current.add('revision');
+            })
+          );
+        }
+        if (tasks.length > 0) {
+          await Promise.allSettled(tasks);
+        }
+        loadedSectionsRef.current.add('subjectDetail');
+      }
+    } catch (err) {
+      console.warn(`Lazy section load warning (${section}):`, err?.message);
+    } finally {
+      setTabLoading(false);
+    }
+  }, [plannerDate, loadRoadmapDetail]);
+
+  // Core Data Loader: fetches only essential initial workspace data + active tab if needed
   const loadAllData = useCallback(async (isInitial = false) => {
     if (isInitial) {
       setInitialLoading(true);
     }
     setError(null);
     try {
-      const [
-        semestersRes,
-        subjectsRes,
-        profileRes,
-        analyticsRes,
-        planRes,
-        revisionRes,
-        roadmapsRes,
-        gapsRes,
-        assessmentsRes,
-        historyRes,
-        resourcesRes,
-        vaultRes,
-      ] = await Promise.allSettled([
+      const [semestersRes, subjectsRes, assessmentsRes, vaultRes] = await Promise.allSettled([
         fetchSemestersApi(),
         fetchSubjectsApi(),
-        fetchLearningProfileApi(),
-        fetchLearningAnalyticsApi(),
-        fetchDailyPlanApi(plannerDate),
-        fetchRevisionQueueApi(),
-        fetchLearningRoadmapsApi(),
-        fetchLearningGapsApi(),
         fetchAssessmentsApi(),
-        fetchAssessmentHistoryApi(),
-        fetchLearningResourcesApi(),
         fetchKnowledgeResourcesApi({ size: 100 }),
       ]);
 
@@ -216,21 +261,19 @@ export default function LearningHubPage() {
         });
       }
       if (subjectsRes.status === 'fulfilled') setSubjects(subjectsRes.value || []);
-      if (profileRes.status === 'fulfilled') setProfile(profileRes.value);
-      if (analyticsRes.status === 'fulfilled') setAnalytics(analyticsRes.value);
-      if (planRes.status === 'fulfilled') setDailyPlan(planRes.value);
-      if (revisionRes.status === 'fulfilled') setRevisionQueue(revisionRes.value);
-      if (roadmapsRes.status === 'fulfilled') {
-        setRoadmaps(roadmapsRes.value || []);
-        if (roadmapsRes.value && roadmapsRes.value.length > 0) {
-          loadRoadmapDetail(roadmapsRes.value[0].id);
-        }
-      }
-      if (gapsRes.status === 'fulfilled') setGaps(gapsRes.value);
       if (assessmentsRes.status === 'fulfilled') setAssessments(assessmentsRes.value || []);
-      if (historyRes.status === 'fulfilled') setAttemptHistory(historyRes.value || []);
-      if (resourcesRes.status === 'fulfilled') setResources(resourcesRes.value || []);
       if (vaultRes.status === 'fulfilled') setVaultItems(vaultRes.value || []);
+
+      if (isInitial && activeTab !== 'subjects') {
+        ensureSectionData(activeTab);
+      } else if (!isInitial) {
+        await Promise.allSettled(
+          Array.from(loadedSectionsRef.current).map((sec) => {
+            loadedSectionsRef.current.delete(sec);
+            return ensureSectionData(sec);
+          })
+        );
+      }
     } catch (err) {
       setError(err.message || 'Failed to load learning workspace.');
     } finally {
@@ -238,11 +281,39 @@ export default function LearningHubPage() {
         setInitialLoading(false);
       }
     }
-  }, [plannerDate, loadRoadmapDetail]);
+  }, [activeTab, ensureSectionData]);
 
   useEffect(() => {
     loadAllData(true);
-  }, [loadAllData]);
+    // Load core workspace once on initial mount
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    ensureSectionData(activeTab);
+  }, [activeTab, ensureSectionData]);
+
+  // Background status refresh when uploaded documents are still processing
+  const hasPendingVaultDocs = useMemo(
+    () =>
+      vaultItems.some(
+        (item) => item.resourceType === 'DOCUMENT' && (item.status === 'UPLOADED' || item.status === 'PROCESSING')
+      ),
+    [vaultItems]
+  );
+
+  useEffect(() => {
+    if (!hasPendingVaultDocs) return;
+    let ticks = 0;
+    const timer = setInterval(async () => {
+      ticks += 1;
+      await Promise.allSettled([reloadVaultItems(), reloadSubjects(selectedSemesterId)]);
+      if (ticks >= 24) {
+        clearInterval(timer);
+      }
+    }, 2500);
+    return () => clearInterval(timer);
+  }, [hasPendingVaultDocs, selectedSemesterId]);
 
   // Silent refresh for vault documents after upload
   const reloadVaultItems = async () => {
@@ -368,6 +439,7 @@ export default function LearningHubPage() {
   };
 
   const handleSelectSubject = async (sub) => {
+    ensureSectionData('subjectDetail');
     try {
       const detail = await fetchSubjectDetailApi(sub.id);
       setSelectedSubject(detail);
@@ -434,7 +506,7 @@ export default function LearningHubPage() {
   };
 
   const handleDocumentUploadedSuccess = async (_doc) => {
-    await reloadVaultItems();
+    await Promise.allSettled([reloadVaultItems(), reloadSubjects(selectedSemesterId)]);
     setSuccessMessage('Document uploaded and added to your materials.');
   };
 
@@ -790,6 +862,12 @@ export default function LearningHubPage() {
       </div>
 
       {/* 3. Tab Content Panels */}
+      {tabLoading && (
+        <div className="px-3.5 py-2 rounded-xl bg-bg-surface-elevated border border-border-subtle text-xs text-text-muted flex items-center gap-2">
+          <span className="w-2 h-2 rounded-full bg-brand-teal animate-pulse" />
+          <span>Loading section data...</span>
+        </div>
+      )}
 
       {/* TAB 1: SEMESTERS & COURSES (Primary Academic Workspace) */}
       {activeTab === 'subjects' && (

@@ -103,9 +103,19 @@ public class KnowledgeResourceService {
         List<ResourceItemResponse> results = new ArrayList<>();
         boolean isArchivedTarget = Boolean.TRUE.equals(archivedOnly);
 
-        // Fetch Documents
-        if (type == null || type == ResourceType.DOCUMENT) {
-            List<Document> docs = documentRepository.findByUserOrderByUpdatedAtDesc(user);
+        List<Document> docs = (type == null || type == ResourceType.DOCUMENT)
+                ? documentRepository.findByUserOrderByUpdatedAtDesc(user)
+                : List.of();
+        List<KnowledgeItem> items = (type == null || type == ResourceType.NOTE || type == ResourceType.LINK)
+                ? knowledgeItemRepository.findByUserOrderByUpdatedAtDesc(user)
+                : List.of();
+
+        if (!docs.isEmpty() || !items.isEmpty()) {
+            Map<Long, KnowledgeFolder> folderMap = buildFolderMap(user);
+            Map<Long, String> folderPathMap = buildFolderPathMap(folderMap);
+            Map<String, List<String>> tagsMap = buildResourceTagsMap(user);
+
+            // Filter & map Documents
             for (Document d : docs) {
                 if (isArchivedTarget != d.isArchived()) continue;
                 if (Boolean.TRUE.equals(inboxOnly) && d.getFolderId() != null) continue;
@@ -120,13 +130,10 @@ public class KnowledgeResourceService {
                             (d.getDocumentSummary() != null && d.getDocumentSummary().toLowerCase().contains(q));
                     if (!match) continue;
                 }
-                results.add(mapDocumentToResource(user, d));
+                results.add(mapDocumentToResource(d, folderMap, folderPathMap, tagsMap));
             }
-        }
 
-        // Fetch KnowledgeItems (Notes and Links)
-        if (type == null || type == ResourceType.NOTE || type == ResourceType.LINK) {
-            List<KnowledgeItem> items = knowledgeItemRepository.findByUserOrderByUpdatedAtDesc(user);
+            // Filter & map KnowledgeItems (Notes and Links)
             for (KnowledgeItem i : items) {
                 if (type != null && i.getType() != KnowledgeItemType.valueOf(type.name())) continue;
                 if (isArchivedTarget != i.isArchived()) continue;
@@ -144,7 +151,7 @@ public class KnowledgeResourceService {
                             (i.getUrl() != null && i.getUrl().toLowerCase().contains(q));
                     if (!match) continue;
                 }
-                results.add(mapItemToResource(user, i));
+                results.add(mapItemToResource(i, folderMap, folderPathMap, tagsMap));
             }
         }
 
@@ -333,6 +340,50 @@ public class KnowledgeResourceService {
         }
     }
 
+    private Map<Long, KnowledgeFolder> buildFolderMap(User user) {
+        Map<Long, KnowledgeFolder> map = new HashMap<>();
+        List<KnowledgeFolder> folders = folderRepository.findByUserOrderByNameAsc(user);
+        if (folders != null) {
+            for (KnowledgeFolder folder : folders) {
+                map.put(folder.getId(), folder);
+            }
+        }
+        return map;
+    }
+
+    private Map<Long, String> buildFolderPathMap(Map<Long, KnowledgeFolder> folderMap) {
+        Map<Long, String> pathMap = new HashMap<>();
+        for (KnowledgeFolder folder : folderMap.values()) {
+            List<String> names = new ArrayList<>();
+            Set<Long> visited = new HashSet<>();
+            KnowledgeFolder cur = folder;
+            while (cur != null && visited.add(cur.getId())) {
+                names.add(cur.getName());
+                KnowledgeFolder parent = cur.getParent();
+                cur = (parent != null) ? folderMap.getOrDefault(parent.getId(), parent) : null;
+            }
+            Collections.reverse(names);
+            pathMap.put(folder.getId(), String.join(" / ", names));
+        }
+        return pathMap;
+    }
+
+    private Map<String, List<String>> buildResourceTagsMap(User user) {
+        Map<String, List<String>> tagsMap = new HashMap<>();
+        List<KnowledgeResourceTag> mappings = resourceTagRepository.findAllByUserWithTag(user);
+        if (mappings != null) {
+            for (KnowledgeResourceTag mapping : mappings) {
+                String key = resourceTagKey(mapping.getResourceType(), mapping.getResourceId());
+                tagsMap.computeIfAbsent(key, k -> new ArrayList<>()).add(mapping.getTag().getName());
+            }
+        }
+        return tagsMap;
+    }
+
+    private static String resourceTagKey(ResourceType type, Long id) {
+        return type.name() + ":" + id;
+    }
+
     public ResourceItemResponse mapDocumentToResource(User user, Document d) {
         String folderName = "Smart Inbox";
         String folderPath = "Smart Inbox";
@@ -347,7 +398,23 @@ public class KnowledgeResourceService {
 
         List<String> tags = resourceTagRepository.findTagsByResource(ResourceType.DOCUMENT, d.getId())
                 .stream().map(KnowledgeTag::getName).collect(Collectors.toList());
+        return toDocumentResponse(d, folderName, folderPath, tags);
+    }
 
+    private ResourceItemResponse mapDocumentToResource(
+            Document d,
+            Map<Long, KnowledgeFolder> folderMap,
+            Map<Long, String> folderPathMap,
+            Map<String, List<String>> tagsMap
+    ) {
+        KnowledgeFolder folder = d.getFolderId() != null ? folderMap.get(d.getFolderId()) : null;
+        String folderName = folder != null ? folder.getName() : "Smart Inbox";
+        String folderPath = folder != null ? folderPathMap.getOrDefault(folder.getId(), folder.getName()) : "Smart Inbox";
+        List<String> tags = tagsMap.getOrDefault(resourceTagKey(ResourceType.DOCUMENT, d.getId()), List.of());
+        return toDocumentResponse(d, folderName, folderPath, tags);
+    }
+
+    private ResourceItemResponse toDocumentResponse(Document d, String folderName, String folderPath, List<String> tags) {
         return new ResourceItemResponse(
                 ResourceType.DOCUMENT,
                 d.getId(),
@@ -394,7 +461,24 @@ public class KnowledgeResourceService {
         ResourceType resType = i.getType() == KnowledgeItemType.LINK ? ResourceType.LINK : ResourceType.NOTE;
         List<String> tags = resourceTagRepository.findTagsByResource(resType, i.getId())
                 .stream().map(KnowledgeTag::getName).collect(Collectors.toList());
+        return toItemResponse(i, resType, folderName, folderPath, tags);
+    }
 
+    private ResourceItemResponse mapItemToResource(
+            KnowledgeItem i,
+            Map<Long, KnowledgeFolder> folderMap,
+            Map<Long, String> folderPathMap,
+            Map<String, List<String>> tagsMap
+    ) {
+        KnowledgeFolder folder = i.getFolderId() != null ? folderMap.get(i.getFolderId()) : null;
+        String folderName = folder != null ? folder.getName() : "Smart Inbox";
+        String folderPath = folder != null ? folderPathMap.getOrDefault(folder.getId(), folder.getName()) : "Smart Inbox";
+        ResourceType resType = i.getType() == KnowledgeItemType.LINK ? ResourceType.LINK : ResourceType.NOTE;
+        List<String> tags = tagsMap.getOrDefault(resourceTagKey(resType, i.getId()), List.of());
+        return toItemResponse(i, resType, folderName, folderPath, tags);
+    }
+
+    private ResourceItemResponse toItemResponse(KnowledgeItem i, ResourceType resType, String folderName, String folderPath, List<String> tags) {
         Instant createdAt = i.getCreatedAt() != null ? i.getCreatedAt().toInstant(ZoneOffset.UTC) : Instant.now();
         Instant updatedAt = i.getUpdatedAt() != null ? i.getUpdatedAt().toInstant(ZoneOffset.UTC) : Instant.now();
         Instant lastViewed = i.getLastViewedAt() != null ? i.getLastViewedAt().toInstant(ZoneOffset.UTC) : null;

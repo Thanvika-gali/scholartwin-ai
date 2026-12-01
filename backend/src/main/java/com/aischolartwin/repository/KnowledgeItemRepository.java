@@ -77,4 +77,7 @@ public interface KnowledgeItemRepository extends JpaRepository<KnowledgeItem, Lo
         @Param("category") String category,
         @Param("keyword") String keyword
     );
+
+    @Query("SELECT k.subjectId, COUNT(k) FROM KnowledgeItem k WHERE k.user = :user AND k.subjectId IS NOT NULL GROUP BY k.subjectId")
+    List<Object[]> countGroupedBySubjectId(@Param("user") User user);
 }

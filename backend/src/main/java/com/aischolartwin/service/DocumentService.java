@@ -117,6 +117,9 @@ public class DocumentService {
             List<Document> dupes = documentRepository.findByUserAndFileHash(user, fileHash);
             if (!dupes.isEmpty()) {
                 log.info("Duplicate document detected for user {}: existing doc id {}", user.getEmail(), dupes.get(0).getId());
+                throw new InvalidPayloadException(
+                        "A document with identical content already exists (\"" + dupes.get(0).getOriginalFilename() + "\"). Enable duplicate override to upload again."
+                );
             }
         }
 
@@ -229,8 +232,16 @@ public class DocumentService {
                 log.warn("Non-fatal intelligence/organization error for doc id {}: {}", documentId, e.getMessage());
             }
             log.info("Completed background processing for document id {}", documentId);
-        } catch (Exception e) {
-            log.error("Error in background document processing for id {}: {}", documentId, e.getMessage(), e);
+        } catch (Throwable t) {
+            log.error("Error in background document processing for id {}: {}", documentId, t.getMessage(), t);
+            try {
+                processingService.markProcessingFailed(documentId, t.getMessage());
+            } catch (Exception markEx) {
+                log.warn("Could not persist FAILED status for document id {}: {}", documentId, markEx.getMessage());
+            }
+            if (t instanceof Error err) {
+                throw err;
+            }
         }
     }
 

@@ -7,6 +7,7 @@ import {
   loginApi,
   registerApi,
   fetchCurrentUserApi,
+  fetchProfileApi,
   updateProfileApi,
   logoutApi,
 } from '../services/api';
@@ -36,11 +37,15 @@ export function AuthProvider({ children }) {
           setToken(storedToken);
         }
       } catch (err) {
-        console.warn('Stored session invalid or expired:', err.message);
-        removeStoredToken();
-        if (isMounted) {
-          setUser(null);
-          setToken(null);
+        if (err?.status === 401 || err?.status === 403) {
+          console.warn('Stored session invalid or expired:', err.message);
+          removeStoredToken();
+          if (isMounted) {
+            setUser(null);
+            setToken(null);
+          }
+        } else {
+          console.warn('Transient error restoring session; keeping token:', err?.message);
         }
       } finally {
         if (isMounted) {

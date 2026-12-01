@@ -14,7 +14,9 @@ import com.aischolartwin.repository.learning.*;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 @Service
 @Transactional
@@ -53,14 +55,56 @@ public class SubjectService {
             subjects = subjectRepository.findAllByUserIdOrderByNameAsc(user.getId());
         }
 
-        return subjects.stream().map(s -> {
-            long topicCount = topicRepository.countBySubjectId(s.getId());
-            long docCount = documentRepository.countByUserAndSubjectId(user, s.getId());
-            long noteCount = knowledgeItemRepository.countByUserAndSubjectId(user, s.getId());
-            long quizCount = assessmentRepository.countByUserAndSubjectId(user, s.getId());
-            long revCount = revisionRepository.countByUserAndSubjectId(user, s.getId());
-            return SubjectResponse.fromEntity(s, topicCount, docCount, noteCount, quizCount, revCount);
-        }).toList();
+        return mapSubjectsWithCounts(
+                user,
+                subjects,
+                topicRepository,
+                documentRepository,
+                knowledgeItemRepository,
+                assessmentRepository,
+                revisionRepository
+        );
+    }
+
+    static List<SubjectResponse> mapSubjectsWithCounts(
+            User user,
+            List<Subject> subjects,
+            SubjectTopicRepository topicRepository,
+            DocumentRepository documentRepository,
+            KnowledgeItemRepository knowledgeItemRepository,
+            LearningAssessmentRepository assessmentRepository,
+            SpacedRevisionItemRepository revisionRepository
+    ) {
+        if (subjects == null || subjects.isEmpty()) {
+            return List.of();
+        }
+        Map<Long, Long> topicCounts = toCountMap(topicRepository.countGroupedBySubjectId(user.getId()));
+        Map<Long, Long> docCounts = toCountMap(documentRepository.countGroupedBySubjectId(user));
+        Map<Long, Long> noteCounts = toCountMap(knowledgeItemRepository.countGroupedBySubjectId(user));
+        Map<Long, Long> quizCounts = toCountMap(assessmentRepository.countGroupedBySubjectId(user));
+        Map<Long, Long> revCounts = toCountMap(revisionRepository.countGroupedBySubjectId(user));
+
+        return subjects.stream().map(s -> SubjectResponse.fromEntity(
+                s,
+                topicCounts.getOrDefault(s.getId(), 0L),
+                docCounts.getOrDefault(s.getId(), 0L),
+                noteCounts.getOrDefault(s.getId(), 0L),
+                quizCounts.getOrDefault(s.getId(), 0L),
+                revCounts.getOrDefault(s.getId(), 0L)
+        )).toList();
+    }
+
+    static Map<Long, Long> toCountMap(List<Object[]> rows) {
+        Map<Long, Long> map = new HashMap<>();
+        if (rows == null) {
+            return map;
+        }
+        for (Object[] row : rows) {
+            if (row != null && row.length >= 2 && row[0] instanceof Number id && row[1] instanceof Number cnt) {
+                map.put(id.longValue(), cnt.longValue());
+            }
+        }
+        return map;
     }
 
     @Transactional(readOnly = true)

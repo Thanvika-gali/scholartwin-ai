@@ -157,7 +157,10 @@ export default function DocumentUploadModal({
   useEffect(() => {
     if (uploadPhase !== 'PROCESSING' || !uploadedDoc?.id) return;
 
+    const MAX_POLLS = 90;
+    const MAX_CONSECUTIVE_ERRORS = 5;
     let pollCount = 0;
+    let consecutiveErrors = 0;
     let isCancelled = false;
 
     const pollInterval = setInterval(async () => {
@@ -166,6 +169,7 @@ export default function DocumentUploadModal({
       try {
         const statusRes = await fetchDocumentStatus(uploadedDoc.id);
         if (isCancelled) return;
+        consecutiveErrors = 0;
 
         if (statusRes.status === 'COMPLETED') {
           clearInterval(pollInterval);
@@ -177,6 +181,10 @@ export default function DocumentUploadModal({
           setUploadedDoc(statusRes);
           setUploadPhase('FAILED');
           setError(statusRes.errorMessage || 'Document processing pipeline encountered an error.');
+        } else if (pollCount >= MAX_POLLS) {
+          clearInterval(pollInterval);
+          setUploadPhase('FAILED');
+          setError('Document processing is taking longer than expected. Click "Retry Processing" or close and check Study Materials shortly.');
         } else {
           // Dynamic status message progression
           if (pollCount <= 2) {
@@ -188,7 +196,13 @@ export default function DocumentUploadModal({
           }
         }
       } catch (err) {
+        consecutiveErrors++;
         console.warn('Transient status poll warning:', err);
+        if (consecutiveErrors >= MAX_CONSECUTIVE_ERRORS) {
+          clearInterval(pollInterval);
+          setUploadPhase('FAILED');
+          setError(err?.message || 'Lost connection while checking document status. You can retry processing below.');
+        }
       }
     }, 1000);
 
@@ -267,6 +281,13 @@ export default function DocumentUploadModal({
     try {
       const retryRes = await retryDocumentApi(uploadedDoc.id);
       setUploadedDoc(retryRes);
+      if (retryRes.status === 'COMPLETED') {
+        setUploadPhase('COMPLETED');
+        handleSuccess(retryRes);
+      } else if (retryRes.status === 'FAILED') {
+        setUploadPhase('FAILED');
+        setError(retryRes.errorMessage || 'Document processing pipeline encountered an error.');
+      }
     } catch (err) {
       setError(err.message || 'Failed to restart document processing.');
       setUploadPhase('FAILED');

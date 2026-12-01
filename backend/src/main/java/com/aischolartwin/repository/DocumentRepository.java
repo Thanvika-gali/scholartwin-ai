@@ -79,4 +79,7 @@ public interface DocumentRepository extends JpaRepository<Document, Long> {
             @Param("folderId") Long folderId,
             @Param("search") String search
     );
+
+    @Query("SELECT d.subjectId, COUNT(d) FROM Document d WHERE d.user = :user AND d.subjectId IS NOT NULL GROUP BY d.subjectId")
+    List<Object[]> countGroupedBySubjectId(@Param("user") User user);
 }

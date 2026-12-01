@@ -17,6 +17,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Map;
 
 @Service
 @Transactional
@@ -49,10 +50,15 @@ public class SemesterService {
     @Transactional(readOnly = true)
     public List<SemesterResponse> getSemesters(User user) {
         List<Semester> semesters = semesterRepository.findAllByUserIdOrderBySemesterNumberAsc(user.getId());
-        return semesters.stream().map(s -> {
-            long count = subjectRepository.countBySemesterId(s.getId());
-            return SemesterResponse.fromEntity(s, count);
-        }).toList();
+        if (semesters.isEmpty()) {
+            return List.of();
+        }
+        Map<Long, Long> subjectCounts = SubjectService.toCountMap(
+                subjectRepository.countGroupedBySemesterId(user.getId())
+        );
+        return semesters.stream().map(s ->
+                SemesterResponse.fromEntity(s, subjectCounts.getOrDefault(s.getId(), 0L))
+        ).toList();
     }
 
     @Transactional(readOnly = true)
@@ -61,14 +67,15 @@ public class SemesterService {
                 .orElseThrow(() -> new ResourceNotFoundException("Semester not found: " + semesterId));
 
         List<Subject> subjects = subjectRepository.findAllByUserIdAndSemesterIdOrderByNameAsc(user.getId(), semesterId);
-        List<SubjectDtos.SubjectResponse> subjectResponses = subjects.stream().map(sub -> {
-            long topicCount = topicRepository.countBySubjectId(sub.getId());
-            long docCount = documentRepository.countByUserAndSubjectId(user, sub.getId());
-            long noteCount = knowledgeItemRepository.countByUserAndSubjectId(user, sub.getId());
-            long quizCount = assessmentRepository.countByUserAndSubjectId(user, sub.getId());
-            long revCount = revisionRepository.countByUserAndSubjectId(user, sub.getId());
-            return SubjectDtos.SubjectResponse.fromEntity(sub, topicCount, docCount, noteCount, quizCount, revCount);
-        }).toList();
+        List<SubjectDtos.SubjectResponse> subjectResponses = SubjectService.mapSubjectsWithCounts(
+                user,
+                subjects,
+                topicRepository,
+                documentRepository,
+                knowledgeItemRepository,
+                assessmentRepository,
+                revisionRepository
+        );
 
         return new SemesterDetailResponse(
                 semester.getId(),

@@ -53,8 +53,24 @@ public class AiTwinChatDtos {
             List<DocumentCitationItem> documentCitations,
             List<String> suggestedFollowUps,
             int candidateMemoriesIdentifiedCount,
-            long latencyMs
+            long latencyMs,
+            String providerNotice
     ) {
+        public ChatMessageResponse(
+                String response,
+                String reply,
+                String intent,
+                String groundingMode,
+                List<MemoryContextItem> usedMemories,
+                List<MemoryContextItem> groundedMemories,
+                List<DocumentCitationItem> documentCitations,
+                List<String> suggestedFollowUps,
+                int candidateMemoriesIdentifiedCount,
+                long latencyMs
+        ) {
+            this(response, reply, intent, groundingMode, usedMemories, groundedMemories, documentCitations, suggestedFollowUps, candidateMemoriesIdentifiedCount, latencyMs, null);
+        }
+
         public ChatMessageResponse(
                 String response,
                 String reply,
@@ -66,7 +82,7 @@ public class AiTwinChatDtos {
                 int candidateMemoriesIdentifiedCount,
                 long latencyMs
         ) {
-            this(response, reply, intent, groundingMode, usedMemories, groundedMemories, List.of(), suggestedFollowUps, candidateMemoriesIdentifiedCount, latencyMs);
+            this(response, reply, intent, groundingMode, usedMemories, groundedMemories, List.of(), suggestedFollowUps, candidateMemoriesIdentifiedCount, latencyMs, null);
         }
     }
 

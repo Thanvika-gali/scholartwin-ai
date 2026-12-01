@@ -10,6 +10,7 @@ import com.aischolartwin.service.extraction.*;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.io.File;
@@ -77,7 +78,7 @@ public class DocumentProcessingService {
                         log.info("Running OCR for scanned/low-text PDF document ID {}", document.getId());
                         boolean anyOcrApplied = false;
                         int ocrPageCount = 0;
-                        int maxOcrPages = extractionResult.getTotalCharacters() == 0 ? 25 : 5;
+                        int maxOcrPages = extractionResult.getTotalCharacters() == 0 ? 10 : 5;
 
                         for (ExtractedPage page : extractionResult.getPages()) {
                             if (page.isLowText()) {
@@ -181,5 +182,22 @@ public class DocumentProcessingService {
             document.setErrorMessage(e.getMessage() != null ? e.getMessage() : "Document processing failed.");
             return documentRepository.save(document);
         }
+    }
+
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void markProcessingFailed(Long documentId, String errorMessage) {
+        if (documentId == null) {
+            return;
+        }
+        documentRepository.findById(documentId).ifPresent(doc -> {
+            if (doc.getStatus() != DocumentStatus.COMPLETED && doc.getStatus() != DocumentStatus.FAILED) {
+                doc.setStatus(DocumentStatus.FAILED);
+                String safeMsg = (errorMessage != null && !errorMessage.isBlank())
+                        ? (errorMessage.length() > 900 ? errorMessage.substring(0, 900) : errorMessage)
+                        : "Background document processing failed.";
+                doc.setErrorMessage(safeMsg);
+                documentRepository.save(doc);
+            }
+        });
     }
 }

@@ -30,6 +30,120 @@ export function removeStoredToken() {
   localStorage.removeItem(TOKEN_KEY);
 }
 
+const RETRYABLE_GATEWAY_STATUSES = new Set([502, 503, 504]);
+const DEFAULT_GET_TIMEOUT_MS = 35000;
+const DEFAULT_MUTATION_TIMEOUT_MS = 60000;
+const DEFAULT_RETRY_DELAYS_MS = [1200, 2500];
+
+function delay(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function buildFriendlyNetworkError(err) {
+  const error = new Error(
+    'Unable to reach the server right now. If the backend is waking up from sleep, please wait a few seconds and try again.'
+  );
+  error.isNetworkError = true;
+  error.cause = err;
+  return error;
+}
+
+async function resilientFetch(endpoint, fetchOptions = {}, config = {}) {
+  const {
+    timeoutMs = DEFAULT_GET_TIMEOUT_MS,
+    allowRetry = false,
+    retryDelaysMs = DEFAULT_RETRY_DELAYS_MS,
+  } = config;
+  const maxAttempts = allowRetry ? 1 + retryDelaysMs.length : 1;
+  const externalSignal = fetchOptions.signal;
+
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
+    const controller = new AbortController();
+    let timedOut = false;
+    const onExternalAbort = () => controller.abort();
+
+    if (externalSignal) {
+      if (externalSignal.aborted) {
+        controller.abort();
+      } else {
+        externalSignal.addEventListener('abort', onExternalAbort, { once: true });
+      }
+    }
+
+    const timerId = timeoutMs > 0
+      ? setTimeout(() => {
+          timedOut = true;
+          controller.abort();
+        }, timeoutMs)
+      : null;
+
+    try {
+      const response = await fetch(resolveUrl(endpoint), {
+        ...fetchOptions,
+        signal: controller.signal,
+      });
+
+      if (RETRYABLE_GATEWAY_STATUSES.has(response.status) && attempt < maxAttempts - 1) {
+        await delay(retryDelaysMs[attempt]);
+        continue;
+      }
+      return response;
+    } catch (err) {
+      if (timedOut) {
+        if (attempt < maxAttempts - 1) {
+          await delay(retryDelaysMs[attempt]);
+          continue;
+        }
+        const timeoutErr = new Error('The request timed out while waiting for the server. Please try again.');
+        timeoutErr.isTimeout = true;
+        throw timeoutErr;
+      }
+
+      if (err?.name === 'AbortError' && externalSignal?.aborted) {
+        throw err;
+      }
+
+      if (attempt < maxAttempts - 1) {
+        await delay(retryDelaysMs[attempt]);
+        continue;
+      }
+      throw buildFriendlyNetworkError(err);
+    } finally {
+      if (timerId) clearTimeout(timerId);
+      if (externalSignal) {
+        externalSignal.removeEventListener('abort', onExternalAbort);
+      }
+    }
+  }
+}
+
+async function parseJsonOrTextResponse(response, fallbackLabel = 'Request') {
+  if (response.status === 204) {
+    return { success: true, status: 204 };
+  }
+
+  const contentType = response.headers?.get?.('content-type');
+  const isJson = contentType && contentType.includes('application/json');
+  const data = isJson ? await response.json() : await response.text();
+
+  if (!response.ok) {
+    let errorMessage;
+    if (RETRYABLE_GATEWAY_STATUSES.has(response.status)) {
+      errorMessage = `The backend server is temporarily waking up or restarting (HTTP ${response.status}). Please retry in a few seconds.`;
+    } else {
+      errorMessage =
+        (data && typeof data === 'object' && (data.message || data.error)) ||
+        `${fallbackLabel} failed with status ${response.status}`;
+    }
+    const error = new Error(errorMessage);
+    error.status = response.status;
+    error.validationErrors = (data && typeof data === 'object' && data.validationErrors) || null;
+    throw error;
+  }
+
+  return data;
+}
+
 /**
  * Generic fetch wrapper attaching JSON headers and JWT authorization.
  */
@@ -45,30 +159,20 @@ async function request(endpoint, options = {}) {
     headers['Authorization'] = `Bearer ${token}`;
   }
 
-  const response = await fetch(resolveUrl(endpoint), {
-    ...options,
-    headers,
-  });
+  const method = (options.method || 'GET').toUpperCase();
+  const { timeoutMs, noRetry, retryDelaysMs, ...fetchOptions } = options;
 
-  // Handle 204 No Content
-  if (response.status === 204) {
-    return { success: true, status: 204 };
-  }
+  const response = await resilientFetch(
+    endpoint,
+    { ...fetchOptions, headers },
+    {
+      timeoutMs: timeoutMs ?? (method === 'GET' ? DEFAULT_GET_TIMEOUT_MS : DEFAULT_MUTATION_TIMEOUT_MS),
+      allowRetry: method === 'GET' && !noRetry && !fetchOptions.signal,
+      retryDelaysMs,
+    }
+  );
 
-  const contentType = response.headers.get('content-type');
-  const isJson = contentType && contentType.includes('application/json');
-  const data = isJson ? await response.json() : await response.text();
-
-  if (!response.ok) {
-    const errorMessage = (data && data.message) || (data && data.error) || `Request failed with status ${response.status}`;
-    const validationErrors = (data && data.validationErrors) || null;
-    const error = new Error(errorMessage);
-    error.status = response.status;
-    error.validationErrors = validationErrors;
-    throw error;
-  }
-
-  return data;
+  return parseJsonOrTextResponse(response, 'Request');
 }
 
 /**
@@ -228,24 +332,17 @@ export async function uploadAvatarApi(file) {
     headers['Authorization'] = `Bearer ${token}`;
   }
 
-  const response = await fetch(resolveUrl('/api/users/me/avatar'), {
-    method: 'POST',
-    headers,
-    body: formData,
-  });
+  const response = await resilientFetch(
+    '/api/users/me/avatar',
+    {
+      method: 'POST',
+      headers,
+      body: formData,
+    },
+    { timeoutMs: DEFAULT_MUTATION_TIMEOUT_MS, allowRetry: false }
+  );
 
-  const contentType = response.headers.get('content-type');
-  const isJson = contentType && contentType.includes('application/json');
-  const data = isJson ? await response.json() : await response.text();
-
-  if (!response.ok) {
-    const errorMessage = (data && data.message) || (data && data.error) || `Upload failed with status ${response.status}`;
-    const error = new Error(errorMessage);
-    error.status = response.status;
-    throw error;
-  }
-
-  return data;
+  return parseJsonOrTextResponse(response, 'Upload');
 }
 
 /**
@@ -417,8 +514,10 @@ export async function uploadDocumentApi(file, onProgress, options = {}) {
         }
       };
 
+      xhr.timeout = DEFAULT_MUTATION_TIMEOUT_MS;
       xhr.onabort = () => reject(new Error('Upload cancelled by user'));
-      xhr.onerror = () => reject(new Error('Network error during file upload'));
+      xhr.ontimeout = () => reject(new Error('Document upload timed out. Please check your connection and try again.'));
+      xhr.onerror = () => reject(new Error('Network error during file upload. If the server is waking up from sleep, please try again in a few seconds.'));
       xhr.send(formData);
     });
   }
@@ -428,23 +527,18 @@ export async function uploadDocumentApi(file, onProgress, options = {}) {
     headers['Authorization'] = `Bearer ${token}`;
   }
 
-  const response = await fetch(resolveUrl('/api/documents'), {
-    method: 'POST',
-    headers,
-    body: formData,
-    signal: options.abortSignal,
-  });
+  const response = await resilientFetch(
+    '/api/documents',
+    {
+      method: 'POST',
+      headers,
+      body: formData,
+      signal: options.abortSignal,
+    },
+    { timeoutMs: DEFAULT_MUTATION_TIMEOUT_MS, allowRetry: false }
+  );
 
-  const contentType = response.headers.get('content-type');
-  const isJson = contentType && contentType.includes('application/json');
-  const data = isJson ? await response.json() : await response.text();
-
-  if (!response.ok) {
-    const error = new Error((data && data.message) || (data && data.error) || `Upload failed with status ${response.status}`);
-    error.status = response.status;
-    throw error;
-  }
-  return data;
+  return parseJsonOrTextResponse(response, 'Upload');
 }
 
 /**
@@ -1249,15 +1343,17 @@ export async function checkDuplicateDocumentApi(file) {
     headers['Authorization'] = `Bearer ${token}`;
   }
 
-  const response = await fetch(resolveUrl('/api/documents/check-duplicate'), {
-    method: 'POST',
-    headers,
-    body: formData,
-  });
+  const response = await resilientFetch(
+    '/api/documents/check-duplicate',
+    {
+      method: 'POST',
+      headers,
+      body: formData,
+    },
+    { timeoutMs: 20000, allowRetry: false }
+  );
 
-  const contentType = response.headers.get('content-type');
-  const isJson = contentType && contentType.includes('application/json');
-  return isJson ? await response.json() : await response.text();
+  return parseJsonOrTextResponse(response, 'Duplicate check');
 }
 
 export async function fetchDocumentIntelligenceApi(id) {

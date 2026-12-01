@@ -27,4 +27,7 @@ public interface LearningAssessmentRepository extends JpaRepository<LearningAsse
     Optional<LearningAssessment> findDetailedByIdAndUser(@Param("id") Long id, @Param("user") User user);
 
     long countByUser(User user);
+
+    @Query("SELECT a.subjectId, COUNT(a) FROM LearningAssessment a WHERE a.user = :user AND a.subjectId IS NOT NULL GROUP BY a.subjectId")
+    List<Object[]> countGroupedBySubjectId(@Param("user") User user);
 }

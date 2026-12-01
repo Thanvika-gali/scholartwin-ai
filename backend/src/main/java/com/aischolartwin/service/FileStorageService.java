@@ -1,6 +1,7 @@
 package com.aischolartwin.service;
 
 import com.aischolartwin.exception.InvalidPayloadException;
+import com.aischolartwin.exception.ResourceNotFoundException;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.Resource;
 import org.springframework.core.io.UrlResource;
@@ -81,7 +82,7 @@ public class FileStorageService {
             if (resource.exists() && resource.isReadable()) {
                 return resource;
             } else {
-                throw new InvalidPayloadException("Document file not found or not readable: " + filename);
+                throw new ResourceNotFoundException("Document file not found or not readable: " + filename);
             }
         } catch (MalformedURLException e) {
             throw new InvalidPayloadException("Invalid document resource URL.", e);

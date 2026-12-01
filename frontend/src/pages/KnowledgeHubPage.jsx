@@ -114,8 +114,10 @@ export default function KnowledgeHubPage() {
   }, []);
 
   // 2. Load Resources
-  const loadResources = useCallback(async () => {
-    setIsLoading(true);
+  const loadResources = useCallback(async (silent = false) => {
+    if (!silent) {
+      setIsLoading(true);
+    }
     setError(null);
     try {
       let data = [];
@@ -141,9 +143,13 @@ export default function KnowledgeHubPage() {
       }
       setResources(Array.isArray(data) ? data : []);
     } catch (err) {
-      setError(err.message || 'Failed to load knowledge resources.');
+      if (!silent) {
+        setError(err.message || 'Failed to load knowledge resources.');
+      }
     } finally {
-      setIsLoading(false);
+      if (!silent) {
+        setIsLoading(false);
+      }
     }
   }, [activeView, selectedFolder, searchQuery, selectedType, sortBy]);
 
@@ -154,6 +160,24 @@ export default function KnowledgeHubPage() {
   useEffect(() => {
     loadResources();
   }, [loadResources]);
+
+  const hasPendingProcessingDocs = resources.some(
+    (r) => r.resourceType === 'DOCUMENT' && (r.status === 'UPLOADED' || r.status === 'PROCESSING')
+  );
+
+  useEffect(() => {
+    if (!hasPendingProcessingDocs) return;
+    let ticks = 0;
+    const timer = setInterval(() => {
+      ticks += 1;
+      loadResources(true);
+      loadSidebarData();
+      if (ticks >= 24) {
+        clearInterval(timer);
+      }
+    }, 2500);
+    return () => clearInterval(timer);
+  }, [hasPendingProcessingDocs, loadResources, loadSidebarData]);
 
   // View & Folder Switch Handlers
   const handleSelectView = (view) => {

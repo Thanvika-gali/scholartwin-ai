@@ -5,6 +5,7 @@ import { Card, CardHeader, CardTitle, CardContent } from '../components/ui/Card'
 import Button from '../components/ui/Button';
 import Badge from '../components/ui/Badge';
 import Alert from '../components/ui/Alert';
+import UserAvatar from '../components/ui/UserAvatar';
 import { Input } from '../components/ui/Input';
 import Modal from '../components/ui/Modal';
 import {
@@ -269,31 +270,29 @@ export default function ProfilePage() {
     setIsSavingPreferences(true);
 
     try {
-      // 1. Academic preferences
       const academicPayload = {
         primaryCareerTarget: primaryCareerTarget.trim() || null,
         weeklyDsaTarget: weeklyDsaTarget ? Number(weeklyDsaTarget) : 10,
         dailyReadingMinutes: dailyReadingMinutes ? Number(dailyReadingMinutes) : 45,
         preferredStudyTime,
       };
-      await updateAcademicPreferencesApi(academicPayload);
-
-      // 2. AI preferences
       const aiPayload = {
         interactionMode,
         groundingMode,
         proactiveSuggestions,
       };
-      await updateAiPreferencesApi(aiPayload);
-
-      // 3. Notification preferences
       const notificationPayload = {
         revisionReminders,
         dailyStudyReminders,
         careerActionAlerts,
         processingFailureAlerts,
       };
-      const updatedUser = await updateNotificationPreferencesApi(notificationPayload);
+
+      const [, , updatedUser] = await Promise.all([
+        updateAcademicPreferencesApi(academicPayload),
+        updateAiPreferencesApi(aiPayload),
+        updateNotificationPreferencesApi(notificationPayload),
+      ]);
       updateCurrentUser(updatedUser);
 
       setSuccessMessage('Your preferences and study targets have been saved.');
@@ -409,17 +408,12 @@ export default function ProfilePage() {
             {/* Interactive Avatar Container */}
             <div className="relative group shrink-0">
               <div className="w-24 h-24 sm:w-28 sm:h-28 rounded-3xl bg-brand-navy border-2 border-brand-teal/50 overflow-hidden shadow-lg flex items-center justify-center relative">
-                {activeAvatarSrc ? (
-                  <img
-                    src={activeAvatarSrc}
-                    alt={user.fullName || 'User'}
-                    className="w-full h-full object-cover"
-                  />
-                ) : (
-                  <span className="text-3xl sm:text-4xl font-black text-brand-gold">
-                    {initials}
-                  </span>
-                )}
+                <UserAvatar
+                  src={activeAvatarSrc}
+                  name={user.fullName}
+                  fallbackText={<span className="text-3xl sm:text-4xl font-black text-brand-gold">{initials}</span>}
+                  className="w-full h-full flex items-center justify-center"
+                />
 
                 {/* Upload Spinner Overlay */}
                 {isUploadingAvatar && (

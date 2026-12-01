@@ -2,6 +2,8 @@ package com.aischolartwin.repository.learning;
 
 import com.aischolartwin.entity.learning.SubjectTopic;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
@@ -15,4 +17,7 @@ public interface SubjectTopicRepository extends JpaRepository<SubjectTopic, Long
     Optional<SubjectTopic> findByIdAndUserId(Long id, Long userId);
 
     long countBySubjectId(Long subjectId);
+
+    @Query("SELECT t.subject.id, COUNT(t) FROM SubjectTopic t WHERE t.user.id = :userId GROUP BY t.subject.id")
+    List<Object[]> countGroupedBySubjectId(@Param("userId") Long userId);
 }
