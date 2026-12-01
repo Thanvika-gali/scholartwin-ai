@@ -177,4 +177,31 @@ class LearningAssessmentServiceTest {
         assertEquals("True", result.questionResults().get(1).correctAnswer());
         assertNotNull(result.questionResults().get(0).explanation());
     }
+
+    @Test
+    @DisplayName("LearningAssessmentService uses canonical gemini.api.key property matching prod and local config")
+    void geminiApiKeyProperty_matchesCanonicalConfig() throws Exception {
+        var field = LearningAssessmentService.class.getDeclaredField("geminiApiKey");
+        var valueAnnotation = field.getAnnotation(org.springframework.beans.factory.annotation.Value.class);
+        assertNotNull(valueAnnotation, "geminiApiKey field should have @Value annotation");
+        assertEquals("${gemini.api.key:}", valueAnnotation.value());
+
+        field.setAccessible(true);
+        field.set(assessmentService, "unit-test-placeholder");
+        assertEquals("unit-test-placeholder", assessmentService.resolveGeminiApiKey());
+
+        var loader = new org.springframework.boot.env.YamlPropertySourceLoader();
+        var prodSources = loader.load("prod", new org.springframework.core.io.ClassPathResource("application-prod.yml"));
+        assertFalse(prodSources.isEmpty());
+        var prodEnv = new org.springframework.mock.env.MockEnvironment();
+        prodSources.forEach(ps -> prodEnv.getPropertySources().addLast(ps));
+        prodEnv.setProperty("GEMINI_API_KEY", "test-env-key");
+        assertEquals("test-env-key", prodEnv.getProperty("gemini.api.key"));
+        assertEquals("gemini-2.5-flash", prodEnv.getProperty("gemini.model.name"));
+
+        var defaultProps = org.springframework.core.io.support.PropertiesLoaderUtils.loadProperties(
+                new org.springframework.core.io.ClassPathResource("application.properties"));
+        assertEquals("${GEMINI_API_KEY:}", defaultProps.getProperty("gemini.api.key"));
+        assertEquals("${GEMINI_MODEL:gemini-2.5-flash}", defaultProps.getProperty("gemini.model.name"));
+    }
 }

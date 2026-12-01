@@ -40,6 +40,13 @@ class DatabaseConfigTest {
         System.clearProperty("SPRING_DATASOURCE_URL");
         System.clearProperty("SPRING_DATASOURCE_USERNAME");
         System.clearProperty("SPRING_DATASOURCE_PASSWORD");
+        System.clearProperty("STAGING_DB_HOST");
+        System.clearProperty("STAGING_DB_PORT");
+        System.clearProperty("STAGING_DB_NAME");
+        System.clearProperty("STAGING_DB_USERNAME");
+        System.clearProperty("STAGING_DB_PASSWORD");
+        System.clearProperty("STAGING_DB_SSL_MODE");
+        System.clearProperty("STAGING_DB_CA_PATH");
     }
 
     @Test
@@ -162,5 +169,53 @@ class DatabaseConfigTest {
         assertEquals("VERIFY_IDENTITY", prodEnv.getProperty("db.ssl-mode"));
         assertNull(prodEnv.getProperty("db.jpa.hibernate.ddl-auto"));
         assertNull(prodEnv.getProperty("db.servlet.multipart.max-file-size"));
+    }
+
+    @Test
+    @DisplayName("Validate application-staging.yml targets ai_scholartwin_staging and isolates from dotEnv DB_NAME")
+    void shouldIsolateStagingFromProductionDotEnv() throws Exception {
+        YamlPropertySourceLoader loader = new YamlPropertySourceLoader();
+        List<PropertySource<?>> sources = loader.load("staging", new ClassPathResource("application-staging.yml"));
+        assertFalse(sources.isEmpty());
+
+        MockEnvironment stagingEnv = new MockEnvironment();
+        stagingEnv.setActiveProfiles("staging");
+        sources.forEach(ps -> stagingEnv.getPropertySources().addLast(ps));
+
+        assertEquals("update", stagingEnv.getProperty("spring.jpa.hibernate.ddl-auto"));
+        assertEquals("ai_scholartwin_staging", stagingEnv.getProperty("db.name"));
+        assertEquals("VERIFY_IDENTITY", stagingEnv.getProperty("db.ssl-mode"));
+
+        Map<String, String> prodLikeDotEnv = Map.of(
+                "DB_HOST", "gateway01.ap-southeast-1.prod.aws.tidbcloud.com",
+                "DB_PORT", "4000",
+                "DB_NAME", "ai_scholartwin",
+                "DB_USERNAME", "staging_user",
+                "DB_PASSWORD", "staging_pass",
+                "DB_SSL_MODE", "VERIFY_IDENTITY"
+        );
+
+        DatabaseConfig.ConnectionDetails details = DatabaseConfig.resolveConnectionDetails(stagingEnv, prodLikeDotEnv);
+        assertTrue(details.isCloud());
+        assertTrue(details.jdbcUrl().contains("/ai_scholartwin_staging?"));
+        assertFalse(details.jdbcUrl().contains("/ai_scholartwin?"));
+        assertEquals("VERIFY_IDENTITY", details.sslMode());
+    }
+
+    @Test
+    @DisplayName("Staging fail-fast guard aborts if resolved database is production ai_scholartwin")
+    void shouldAbortStagingWhenResolvedDatabaseIsProduction() {
+        MockEnvironment stagingEnv = new MockEnvironment();
+        stagingEnv.setActiveProfiles("staging");
+        stagingEnv.setProperty("db.host", "gateway01.ap-southeast-1.prod.aws.tidbcloud.com");
+        stagingEnv.setProperty("db.name", "ai_scholartwin");
+        stagingEnv.setProperty("db.username", "staging_user");
+        stagingEnv.setProperty("db.password", "staging_pass");
+
+        IllegalStateException ex = assertThrows(IllegalStateException.class, () ->
+                DatabaseConfig.resolveConnectionDetails(stagingEnv, Map.of()));
+
+        assertTrue(ex.getMessage().contains("SAFETY ABORT"));
+        assertTrue(ex.getMessage().contains("ai_scholartwin_staging"));
     }
 }

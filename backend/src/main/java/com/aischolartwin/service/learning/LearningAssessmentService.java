@@ -24,8 +24,14 @@ public class LearningAssessmentService {
     private final AssessmentAttemptRepository attemptRepository;
     private final ObjectMapper objectMapper;
 
-    @Value("${app.gemini.api-key:}")
+    @Value("${gemini.api.key:}")
     private String geminiApiKey;
+
+    String resolveGeminiApiKey() {
+        return (geminiApiKey != null && !geminiApiKey.isBlank())
+                ? geminiApiKey
+                : System.getenv("GEMINI_API_KEY");
+    }
 
     public LearningAssessmentService(
             LearningAssessmentRepository assessmentRepository,
