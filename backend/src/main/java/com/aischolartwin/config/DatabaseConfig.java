@@ -79,18 +79,25 @@ public class DatabaseConfig {
      * application properties, or local .env file.
      */
     public static ConnectionDetails resolveConnectionDetails(Environment env) {
-        Map<String, String> dotEnv = loadDotEnv();
+        return resolveConnectionDetails(env, loadDotEnv());
+    }
 
-        String host = getProperty("DB_HOST", "db.host", env, dotEnv);
-        String port = getProperty("DB_PORT", "db.port", env, dotEnv);
-        String dbName = getProperty("DB_NAME", "db.name", env, dotEnv);
-        String username = getProperty("DB_USERNAME", "db.username", env, dotEnv);
-        String password = getProperty("DB_PASSWORD", "db.password", env, dotEnv);
-        String sslMode = getProperty("DB_SSL_MODE", "db.ssl-mode", env, dotEnv);
-        String caPath = getProperty("DB_CA_PATH", "db.ca-path", env, dotEnv);
-        String springUrl = getProperty("SPRING_DATASOURCE_URL", "spring.datasource.url", env, dotEnv);
-        String springUser = getProperty("SPRING_DATASOURCE_USERNAME", "spring.datasource.username", env, dotEnv);
-        String springPass = getProperty("SPRING_DATASOURCE_PASSWORD", "spring.datasource.password", env, dotEnv);
+    /**
+     * Resolves connection details using an explicit .env map (allows isolated unit testing).
+     */
+    static ConnectionDetails resolveConnectionDetails(Environment env, Map<String, String> dotEnv) {
+        Map<String, String> effectiveDotEnv = (dotEnv != null) ? dotEnv : Map.of();
+
+        String host = getProperty("DB_HOST", "db.host", env, effectiveDotEnv);
+        String port = getProperty("DB_PORT", "db.port", env, effectiveDotEnv);
+        String dbName = getProperty("DB_NAME", "db.name", env, effectiveDotEnv);
+        String username = getProperty("DB_USERNAME", "db.username", env, effectiveDotEnv);
+        String password = getProperty("DB_PASSWORD", "db.password", env, effectiveDotEnv);
+        String sslMode = getProperty("DB_SSL_MODE", "db.ssl-mode", env, effectiveDotEnv);
+        String caPath = getProperty("DB_CA_PATH", "db.ca-path", env, effectiveDotEnv);
+        String springUrl = getProperty("SPRING_DATASOURCE_URL", "spring.datasource.url", env, effectiveDotEnv);
+        String springUser = getProperty("SPRING_DATASOURCE_USERNAME", "spring.datasource.username", env, effectiveDotEnv);
+        String springPass = getProperty("SPRING_DATASOURCE_PASSWORD", "spring.datasource.password", env, effectiveDotEnv);
 
         boolean isCloudHost = isCloudHost(host, springUrl);
 

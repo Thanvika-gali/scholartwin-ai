@@ -25,15 +25,6 @@ spring:
       minimum-idle: 2
       idle-timeout: 300000
       max-lifetime: 1800000
-
-db:
-  host: ${DB_HOST:}
-  port: ${DB_PORT:4000}
-  name: ${DB_NAME:ai_scholartwin}
-  username: ${DB_USERNAME:}
-  password: ${DB_PASSWORD:}
-  ssl-mode: ${DB_SSL_MODE:VERIFY_IDENTITY}
-  ca-path: ${DB_CA_PATH:backend/certs/ca.pem}
   jpa:
     hibernate:
       ddl-auto: update
@@ -46,6 +37,15 @@ db:
     multipart:
       max-file-size: ${DOCUMENT_MAX_FILE_SIZE:100MB}
       max-request-size: ${DOCUMENT_MAX_REQUEST_SIZE:110MB}
+
+db:
+  host: ${DB_HOST:}
+  port: ${DB_PORT:4000}
+  name: ${DB_NAME:ai_scholartwin}
+  username: ${DB_USERNAME:}
+  password: ${DB_PASSWORD:}
+  ssl-mode: ${DB_SSL_MODE:VERIFY_IDENTITY}
+  ca-path: ${DB_CA_PATH:backend/certs/ca.pem}
 
 app:
   jwt:

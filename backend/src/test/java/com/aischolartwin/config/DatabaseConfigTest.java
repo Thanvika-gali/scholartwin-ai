@@ -4,12 +4,13 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.boot.env.YamlPropertySourceLoader;
+import org.springframework.core.env.PropertySource;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.mock.env.MockEnvironment;
 
-import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.Paths;
+import java.util.List;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -44,7 +45,7 @@ class DatabaseConfigTest {
     @Test
     @DisplayName("Local development defaults when no DB_HOST is configured")
     void shouldDefaultToLocalDevelopment() {
-        DatabaseConfig.ConnectionDetails details = DatabaseConfig.resolveConnectionDetails(mockEnv);
+        DatabaseConfig.ConnectionDetails details = DatabaseConfig.resolveConnectionDetails(mockEnv, Map.of());
 
         assertNotNull(details);
         assertFalse(details.isCloud());
@@ -60,7 +61,7 @@ class DatabaseConfigTest {
         mockEnv.setProperty("DB_PASSWORD", "secret_pass_123");
 
         IllegalStateException ex = assertThrows(IllegalStateException.class, () ->
-                DatabaseConfig.resolveConnectionDetails(mockEnv));
+                DatabaseConfig.resolveConnectionDetails(mockEnv, Map.of()));
 
         assertTrue(ex.getMessage().contains("Missing required TiDB Cloud credential: DB_USERNAME"));
     }
@@ -72,7 +73,7 @@ class DatabaseConfigTest {
         mockEnv.setProperty("DB_USERNAME", "tidb_user_123");
 
         IllegalStateException ex = assertThrows(IllegalStateException.class, () ->
-                DatabaseConfig.resolveConnectionDetails(mockEnv));
+                DatabaseConfig.resolveConnectionDetails(mockEnv, Map.of()));
 
         assertTrue(ex.getMessage().contains("Missing required TiDB Cloud credential: DB_PASSWORD"));
     }
@@ -85,7 +86,7 @@ class DatabaseConfigTest {
         mockEnv.setProperty("DB_PASSWORD", "scholartwin_password");
 
         IllegalStateException ex = assertThrows(IllegalStateException.class, () ->
-                DatabaseConfig.resolveConnectionDetails(mockEnv));
+                DatabaseConfig.resolveConnectionDetails(mockEnv, Map.of()));
 
         assertTrue(ex.getMessage().contains("Missing required TiDB Cloud credential"));
     }
@@ -99,7 +100,7 @@ class DatabaseConfigTest {
         mockEnv.setProperty("DB_PASSWORD", "secret_pass_123");
 
         IllegalStateException ex = assertThrows(IllegalStateException.class, () ->
-                DatabaseConfig.resolveConnectionDetails(mockEnv));
+                DatabaseConfig.resolveConnectionDetails(mockEnv, Map.of()));
 
         assertTrue(ex.getMessage().contains("Target database cannot be 'test'"));
     }
@@ -113,7 +114,7 @@ class DatabaseConfigTest {
         mockEnv.setProperty("DB_SSL_MODE", "PREFERRED");
 
         IllegalStateException ex = assertThrows(IllegalStateException.class, () ->
-                DatabaseConfig.resolveConnectionDetails(mockEnv));
+                DatabaseConfig.resolveConnectionDetails(mockEnv, Map.of()));
 
         assertTrue(ex.getMessage().contains("Insecure SSL Mode"));
     }
@@ -128,7 +129,7 @@ class DatabaseConfigTest {
         mockEnv.setProperty("DB_PASSWORD", "ActualCloudPassword123!");
         mockEnv.setProperty("DB_SSL_MODE", "VERIFY_IDENTITY");
 
-        DatabaseConfig.ConnectionDetails details = DatabaseConfig.resolveConnectionDetails(mockEnv);
+        DatabaseConfig.ConnectionDetails details = DatabaseConfig.resolveConnectionDetails(mockEnv, Map.of());
 
         assertNotNull(details);
         assertTrue(details.isCloud());
@@ -141,5 +142,25 @@ class DatabaseConfigTest {
         assertTrue(url.contains("sslMode=VERIFY_IDENTITY"));
         assertTrue(url.contains("enabledTLSProtocols=TLSv1.2,TLSv1.3"));
         assertTrue(url.contains("serverTimezone=UTC"));
+    }
+
+    @Test
+    @DisplayName("Validate application-prod.yml YAML structure and Spring property nesting")
+    void shouldParseProductionYamlWithProperNesting() throws Exception {
+        YamlPropertySourceLoader loader = new YamlPropertySourceLoader();
+        List<PropertySource<?>> sources = loader.load("prod", new ClassPathResource("application-prod.yml"));
+        assertFalse(sources.isEmpty());
+
+        MockEnvironment prodEnv = new MockEnvironment();
+        sources.forEach(ps -> prodEnv.getPropertySources().addLast(ps));
+
+        assertEquals("update", prodEnv.getProperty("spring.jpa.hibernate.ddl-auto"));
+        assertEquals("org.hibernate.dialect.MySQLDialect", prodEnv.getProperty("spring.jpa.properties.hibernate.dialect"));
+        assertEquals("100MB", prodEnv.getProperty("spring.servlet.multipart.max-file-size"));
+        assertEquals("4000", prodEnv.getProperty("db.port"));
+        assertEquals("ai_scholartwin", prodEnv.getProperty("db.name"));
+        assertEquals("VERIFY_IDENTITY", prodEnv.getProperty("db.ssl-mode"));
+        assertNull(prodEnv.getProperty("db.jpa.hibernate.ddl-auto"));
+        assertNull(prodEnv.getProperty("db.servlet.multipart.max-file-size"));
     }
 }
