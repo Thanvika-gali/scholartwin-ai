@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
+import { warmUpBackendApi } from '../services/api';
 import { Card } from '../components/ui/Card';
 import Button from '../components/ui/Button';
 import Alert from '../components/ui/Alert';
@@ -15,6 +16,17 @@ export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isWakingServer, setIsWakingServer] = useState(false);
+  const slowTimerRef = useRef(null);
+
+  useEffect(() => {
+    warmUpBackendApi();
+    return () => {
+      if (slowTimerRef.current) {
+        clearTimeout(slowTimerRef.current);
+      }
+    };
+  }, []);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -35,6 +47,9 @@ export default function LoginPage() {
     }
 
     setIsSubmitting(true);
+    setIsWakingServer(false);
+    if (slowTimerRef.current) clearTimeout(slowTimerRef.current);
+    slowTimerRef.current = setTimeout(() => setIsWakingServer(true), 4000);
 
     try {
       await login(trimmedEmail, password);
@@ -43,6 +58,11 @@ export default function LoginPage() {
     } catch (err) {
       setErrorMessage(err.message || 'Authentication failed. Please verify your credentials.');
     } finally {
+      if (slowTimerRef.current) {
+        clearTimeout(slowTimerRef.current);
+        slowTimerRef.current = null;
+      }
+      setIsWakingServer(false);
       setIsSubmitting(false);
     }
   };
@@ -143,6 +163,11 @@ export default function LoginPage() {
             >
               Sign In
             </Button>
+            {isSubmitting && isWakingServer && (
+              <p className="mt-2.5 text-center text-xs text-text-muted">
+                Waking up backend server (free-tier cold start). Please wait a moment...
+              </p>
+            )}
           </div>
         </form>
 

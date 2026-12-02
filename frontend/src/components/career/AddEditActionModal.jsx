@@ -45,8 +45,9 @@ export default function AddEditActionModal({ isOpen, onClose, onSuccess, initial
       setDescription(initialData.description || '');
       setCategory(initialData.category || 'SKILL_BUILDING');
       setPriority(initialData.priority || 'HIGH');
-      setTargetRoleOrSkill(initialData.targetRoleOrSkill || '');
-      setDueDate(initialData.dueDate ? initialData.dueDate.substring(0, 10) : '');
+      setTargetRoleOrSkill(initialData.relatedSkillOrRole || initialData.targetRoleOrSkill || '');
+      const rawDeadline = initialData.suggestedDeadline || initialData.dueDate || '';
+      setDueDate(rawDeadline ? String(rawDeadline).substring(0, 10) : '');
       setStatus(initialData.status || 'NOT_STARTED');
     } else {
       setTitle('');
@@ -72,11 +73,11 @@ export default function AddEditActionModal({ isOpen, onClose, onSuccess, initial
 
     const payload = {
       title: title.trim(),
-      description: description.trim() || title.trim(),
+      description: description.trim() || null,
       category,
       priority,
-      targetRoleOrSkill: targetRoleOrSkill.trim() || null,
-      dueDate: dueDate || null,
+      relatedSkillOrRole: targetRoleOrSkill.trim() || null,
+      suggestedDeadline: dueDate || null,
       ...(isEdit ? { status } : {}),
     };
 

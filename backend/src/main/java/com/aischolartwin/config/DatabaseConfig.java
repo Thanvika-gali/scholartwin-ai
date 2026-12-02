@@ -49,14 +49,10 @@ public class DatabaseConfig {
     @Primary
     public DataSource dataSource(Environment env) {
         boolean isStaging = isStagingProfile(env);
+        boolean isTest = isTestExecution();
         ConnectionDetails details = resolveConnectionDetails(env);
 
-        if (isStaging) {
-            if (!details.isCloud() || !details.jdbcUrl().contains("/" + STAGING_DATABASE + "?")) {
-                throw new IllegalStateException("SAFETY ABORT: Staging profile requires cloud database '"
-                        + STAGING_DATABASE + "', resolved: " + sanitizeJdbcUrl(details.jdbcUrl()));
-            }
-        }
+        validateTargetForRuntime(env, details, isTest);
 
         HikariConfig hikariConfig = new HikariConfig();
         hikariConfig.setJdbcUrl(details.jdbcUrl());
@@ -71,6 +67,8 @@ public class DatabaseConfig {
         if (details.isCloud()) {
             hikariConfig.setPoolName(isStaging ? "ScholarTwinTiDBStagingPool" : "ScholarTwinTiDBPool");
             hikariConfig.setConnectionTimeout(15_000);
+            hikariConfig.setValidationTimeout(5_000);
+            hikariConfig.setKeepaliveTime(240_000);
             hikariConfig.setConnectionTestQuery("SELECT 1");
             log.info("Initialized TiDB Cloud {} DataSource [target: {}, sslMode: {}]",
                     isStaging ? "STAGING" : "Production", sanitizeJdbcUrl(details.jdbcUrl()), details.sslMode());
@@ -86,10 +84,14 @@ public class DatabaseConfig {
 
     /**
      * Resolves connection details from environment variables, system properties,
-     * application properties, or local .env file.
+     * application properties, or local .env file (blocked during default test runs).
      */
     public static ConnectionDetails resolveConnectionDetails(Environment env) {
-        return resolveConnectionDetails(env, loadDotEnv());
+        boolean isTest = isTestExecution();
+        boolean isStaging = isStagingProfile(env);
+        boolean allowProdLiveTest = Boolean.parseBoolean(System.getProperty("verify.tidb.prod.live", "false"));
+        Map<String, String> dotEnv = (isTest && !isStaging && !allowProdLiveTest) ? Map.of() : loadDotEnv();
+        return resolveConnectionDetails(env, dotEnv);
     }
 
     /**
@@ -100,29 +102,35 @@ public class DatabaseConfig {
         boolean isStaging = isStagingProfile(env);
 
         String host = isStaging
-                ? getStagingProperty("STAGING_DB_HOST", "DB_HOST", "db.host", env, effectiveDotEnv)
+                ? getStagingProperty("STAGING_DB_HOST", "db.host", env, effectiveDotEnv)
                 : getProperty("DB_HOST", "db.host", env, effectiveDotEnv);
         String port = isStaging
-                ? getStagingProperty("STAGING_DB_PORT", "DB_PORT", "db.port", env, effectiveDotEnv)
+                ? getStagingProperty("STAGING_DB_PORT", "db.port", env, effectiveDotEnv)
                 : getProperty("DB_PORT", "db.port", env, effectiveDotEnv);
         String dbName = isStaging
                 ? resolveStagingDbName(env, effectiveDotEnv)
                 : getProperty("DB_NAME", "db.name", env, effectiveDotEnv);
         String username = isStaging
-                ? getStagingProperty("STAGING_DB_USERNAME", "DB_USERNAME", "db.username", env, effectiveDotEnv)
+                ? getStagingProperty("STAGING_DB_USERNAME", "db.username", env, effectiveDotEnv)
                 : getProperty("DB_USERNAME", "db.username", env, effectiveDotEnv);
         String password = isStaging
-                ? getStagingProperty("STAGING_DB_PASSWORD", "DB_PASSWORD", "db.password", env, effectiveDotEnv)
+                ? getStagingProperty("STAGING_DB_PASSWORD", "db.password", env, effectiveDotEnv)
                 : getProperty("DB_PASSWORD", "db.password", env, effectiveDotEnv);
         String sslMode = isStaging
-                ? getStagingProperty("STAGING_DB_SSL_MODE", "DB_SSL_MODE", "db.ssl-mode", env, effectiveDotEnv)
+                ? getStagingProperty("STAGING_DB_SSL_MODE", "db.ssl-mode", env, effectiveDotEnv)
                 : getProperty("DB_SSL_MODE", "db.ssl-mode", env, effectiveDotEnv);
         String caPath = isStaging
-                ? getStagingProperty("STAGING_DB_CA_PATH", "DB_CA_PATH", "db.ca-path", env, effectiveDotEnv)
+                ? getStagingProperty("STAGING_DB_CA_PATH", "db.ca-path", env, effectiveDotEnv)
                 : getProperty("DB_CA_PATH", "db.ca-path", env, effectiveDotEnv);
-        String springUrl = getProperty("SPRING_DATASOURCE_URL", "spring.datasource.url", env, effectiveDotEnv);
-        String springUser = getProperty("SPRING_DATASOURCE_USERNAME", "spring.datasource.username", env, effectiveDotEnv);
-        String springPass = getProperty("SPRING_DATASOURCE_PASSWORD", "spring.datasource.password", env, effectiveDotEnv);
+        String springUrl = isStaging
+                ? getStagingProperty("STAGING_SPRING_DATASOURCE_URL", "spring.datasource.url", env, effectiveDotEnv)
+                : getProperty("SPRING_DATASOURCE_URL", "spring.datasource.url", env, effectiveDotEnv);
+        String springUser = isStaging
+                ? getStagingProperty("STAGING_SPRING_DATASOURCE_USERNAME", "spring.datasource.username", env, effectiveDotEnv)
+                : getProperty("SPRING_DATASOURCE_USERNAME", "spring.datasource.username", env, effectiveDotEnv);
+        String springPass = isStaging
+                ? getStagingProperty("STAGING_SPRING_DATASOURCE_PASSWORD", "spring.datasource.password", env, effectiveDotEnv)
+                : getProperty("SPRING_DATASOURCE_PASSWORD", "spring.datasource.password", env, effectiveDotEnv);
 
         boolean isCloudHost = isCloudHost(host, springUrl);
 
@@ -175,14 +183,17 @@ public class DatabaseConfig {
         String effectiveUser = (username != null && !username.isBlank()) ? username.trim() : springUser;
         String effectivePass = (password != null && !password.isBlank()) ? password.trim() : springPass;
 
+        String expectedUserVar = isStaging ? "STAGING_DB_USERNAME" : "DB_USERNAME";
+        String expectedPassVar = isStaging ? "STAGING_DB_PASSWORD" : "DB_PASSWORD";
+
         // Security Validation 2: Missing or default placeholder credentials must fail fast
         if (effectiveUser == null || effectiveUser.isBlank() || isPlaceholderCredential(effectiveUser, "user")) {
-            throw new IllegalStateException("Missing required TiDB Cloud credential: DB_USERNAME is not configured. " +
-                    "Please provide DB_USERNAME in your environment or backend/.env file.");
+            throw new IllegalStateException("Missing required TiDB Cloud credential: " + expectedUserVar + " is not configured. " +
+                    "Please provide " + expectedUserVar + " in your environment" + (isStaging ? "." : " or backend/.env file."));
         }
         if (effectivePass == null || effectivePass.isBlank() || isPlaceholderCredential(effectivePass, "password")) {
-            throw new IllegalStateException("Missing required TiDB Cloud credential: DB_PASSWORD is not configured. " +
-                    "Please provide DB_PASSWORD in your environment or backend/.env file.");
+            throw new IllegalStateException("Missing required TiDB Cloud credential: " + expectedPassVar + " is not configured. " +
+                    "Please provide " + expectedPassVar + " in your environment" + (isStaging ? "." : " or backend/.env file."));
         }
 
         // Security Validation 3: Strict TLS Enforcement
@@ -191,7 +202,7 @@ public class DatabaseConfig {
             throw new IllegalStateException("Insecure SSL Mode: TiDB Cloud requires strict TLS ('VERIFY_IDENTITY' or 'VERIFY_CA'). Found: " + effectiveSslMode);
         }
 
-        // Build JDBC URL with strict TLS
+        // Build JDBC URL with strict TLS and resilient timeout/caching defaults
         StringBuilder urlBuilder = new StringBuilder();
         urlBuilder.append("jdbc:mysql://").append(effectiveHost).append(":").append(effectivePort).append("/").append(effectiveDbName);
         urlBuilder.append("?sslMode=").append(effectiveSslMode);
@@ -199,6 +210,12 @@ public class DatabaseConfig {
         urlBuilder.append("&serverTimezone=UTC");
         urlBuilder.append("&characterEncoding=UTF-8");
         urlBuilder.append("&allowPublicKeyRetrieval=true");
+        urlBuilder.append("&connectTimeout=10000");
+        urlBuilder.append("&socketTimeout=25000");
+        urlBuilder.append("&tcpKeepAlive=true");
+        urlBuilder.append("&cachePrepStmts=true");
+        urlBuilder.append("&prepStmtCacheSize=250");
+        urlBuilder.append("&prepStmtCacheSqlLimit=2048");
 
         // Truststore Configuration
         Path caPemPath = TiDBTruststoreUtil.resolveCaPemPath(caPath);
@@ -290,8 +307,62 @@ public class DatabaseConfig {
         return false;
     }
 
+    static void validateTargetForRuntime(Environment env, ConnectionDetails details, boolean isTest) {
+        boolean isStaging = isStagingProfile(env);
+        String resolvedDb = extractDatabaseFromUrl(details.jdbcUrl());
+
+        if (isStaging) {
+            if (!details.isCloud() || !STAGING_DATABASE.equalsIgnoreCase(resolvedDb)) {
+                throw new IllegalStateException("SAFETY ABORT: Staging profile requires cloud database '"
+                        + STAGING_DATABASE + "', resolved: " + sanitizeJdbcUrl(details.jdbcUrl()));
+            }
+            return;
+        }
+
+        if (isTest) {
+            if (details.isCloud() || DEFAULT_DATABASE.equalsIgnoreCase(resolvedDb)) {
+                throw new IllegalStateException("SAFETY ABORT: Automated tests must fail closed and cannot connect to '"
+                        + DEFAULT_DATABASE + "' or cloud instances without the 'staging' profile and STAGING_DB_* credentials (resolved: "
+                        + sanitizeJdbcUrl(details.jdbcUrl()) + ").");
+            }
+        }
+    }
+
+    static String extractDatabaseFromUrl(String url) {
+        if (url == null || url.isBlank()) return null;
+        int schemeEnd = url.indexOf("://");
+        if (schemeEnd < 0) return null;
+        String afterHost = url.substring(schemeEnd + 3);
+        int slashIdx = afterHost.indexOf('/');
+        if (slashIdx < 0 || slashIdx + 1 >= afterHost.length()) return null;
+        String dbAndQuery = afterHost.substring(slashIdx + 1);
+        int queryIdx = dbAndQuery.indexOf('?');
+        String db = (queryIdx >= 0) ? dbAndQuery.substring(0, queryIdx) : dbAndQuery;
+        return db.trim().toLowerCase();
+    }
+
+    static boolean isTestExecution() {
+        if (Boolean.parseBoolean(System.getProperty("scholartwin.test.mode", "false"))) {
+            return true;
+        }
+        String surefireCp = System.getProperty("surefire.test.class.path");
+        if (surefireCp != null && !surefireCp.isBlank()) {
+            return true;
+        }
+        String surefireRealCp = System.getProperty("surefire.real.class.path");
+        if (surefireRealCp != null && !surefireRealCp.isBlank()) {
+            return true;
+        }
+        return StackWalker.getInstance().walk(frames -> frames.anyMatch(frame -> {
+            String cls = frame.getClassName();
+            return cls.startsWith("org.junit.")
+                    || cls.startsWith("org.springframework.test.")
+                    || cls.startsWith("org.apache.maven.surefire.");
+        }));
+    }
+
     private static String getStagingProperty(
-            String stagingEnvKey, String fallbackEnvKey, String springPropKey,
+            String stagingEnvKey, String springPropKey,
             Environment env, Map<String, String> dotEnv
     ) {
         String val = System.getProperty(stagingEnvKey);
@@ -300,10 +371,18 @@ public class DatabaseConfig {
         val = System.getenv(stagingEnvKey);
         if (val != null && !val.isBlank()) return val.trim();
 
+        if (env != null) {
+            val = env.getProperty(springPropKey);
+            if (val != null && !val.isBlank()) return val.trim();
+
+            val = env.getProperty(stagingEnvKey);
+            if (val != null && !val.isBlank()) return val.trim();
+        }
+
         val = dotEnv.get(stagingEnvKey);
         if (val != null && !val.isBlank()) return val.trim();
 
-        return getProperty(fallbackEnvKey, springPropKey, env, dotEnv);
+        return null;
     }
 
     private static String resolveStagingDbName(Environment env, Map<String, String> dotEnv) {
@@ -313,14 +392,11 @@ public class DatabaseConfig {
         val = System.getenv("STAGING_DB_NAME");
         if (val != null && !val.isBlank()) return val.trim();
 
-        val = System.getProperty("DB_NAME");
-        if (val != null && !val.isBlank()) return val.trim();
-
-        val = System.getenv("DB_NAME");
-        if (val != null && !val.isBlank()) return val.trim();
-
         if (env != null) {
             val = env.getProperty("db.name");
+            if (val != null && !val.isBlank()) return val.trim();
+
+            val = env.getProperty("STAGING_DB_NAME");
             if (val != null && !val.isBlank()) return val.trim();
         }
 

@@ -5,6 +5,7 @@ export default function Button({
   variant = 'primary', // 'primary' | 'secondary' | 'outline' | 'gold' | 'ghost' | 'destructive' | 'teal-subtle'
   size = 'md', // 'xs' | 'sm' | 'md' | 'lg'
   isLoading = false,
+  loading = false,
   disabled = false,
   type = 'button',
   className = '',
@@ -12,6 +13,7 @@ export default function Button({
   icon,
   ...props
 }) {
+  const effectiveLoading = Boolean(isLoading || loading);
   const baseStyles =
     'inline-flex items-center justify-center font-medium rounded-xl transition-all duration-150 focus:outline-none focus:ring-2 focus:ring-offset-2 disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer select-none';
 
@@ -52,14 +54,13 @@ export default function Button({
   return (
     <button
       type={type}
-      disabled={disabled || isLoading}
+      disabled={disabled || effectiveLoading}
       onClick={onClick}
-      className={`${baseStyles} ${sizeStyles[size] || sizeStyles.md} ${
-        variantStyles[variant] || variantStyles.primary
-      } ${className}`}
+      className={`${baseStyles} ${sizeStyles[size] || sizeStyles.md} ${variantStyles[variant] || variantStyles.primary
+        } ${className}`}
       {...props}
     >
-      {isLoading ? (
+      {effectiveLoading ? (
         <svg className="w-4 h-4 animate-spin shrink-0" fill="none" viewBox="0 0 24 24">
           <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
           <path

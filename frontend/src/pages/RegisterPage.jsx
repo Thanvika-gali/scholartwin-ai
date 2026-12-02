@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
+import { warmUpBackendApi } from '../services/api';
 import { Card } from '../components/ui/Card';
 import Button from '../components/ui/Button';
 import Alert from '../components/ui/Alert';
@@ -16,6 +17,17 @@ export default function RegisterPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isWakingServer, setIsWakingServer] = useState(false);
+  const slowTimerRef = useRef(null);
+
+  useEffect(() => {
+    warmUpBackendApi();
+    return () => {
+      if (slowTimerRef.current) {
+        clearTimeout(slowTimerRef.current);
+      }
+    };
+  }, []);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -42,6 +54,9 @@ export default function RegisterPage() {
     }
 
     setIsSubmitting(true);
+    setIsWakingServer(false);
+    if (slowTimerRef.current) clearTimeout(slowTimerRef.current);
+    slowTimerRef.current = setTimeout(() => setIsWakingServer(true), 4000);
 
     try {
       await register(trimmedName, trimmedEmail, password);
@@ -54,6 +69,11 @@ export default function RegisterPage() {
         setErrorMessage(err.message || 'Registration failed. Please check your details.');
       }
     } finally {
+      if (slowTimerRef.current) {
+        clearTimeout(slowTimerRef.current);
+        slowTimerRef.current = null;
+      }
+      setIsWakingServer(false);
       setIsSubmitting(false);
     }
   };
@@ -194,6 +214,11 @@ export default function RegisterPage() {
             >
               Create Account
             </Button>
+            {isSubmitting && isWakingServer && (
+              <p className="mt-2.5 text-center text-xs text-text-muted">
+                Waking up backend server (free-tier cold start). Please wait a moment...
+              </p>
+            )}
           </div>
         </form>
 

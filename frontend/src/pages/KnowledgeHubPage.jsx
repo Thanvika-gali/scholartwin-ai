@@ -94,20 +94,28 @@ export default function KnowledgeHubPage() {
 
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const [resourceToDelete, setResourceToDelete] = useState(null);
+  const [relatedRefreshVersion, setRelatedRefreshVersion] = useState(0);
 
   // 1. Load Folders, Collections & Suggestions
   const loadSidebarData = useCallback(async () => {
     try {
-      const [treeData, flatData, collData, suggData] = await Promise.all([
-        fetchFolderTreeApi().catch(() => []),
-        fetchFoldersApi().catch(() => []),
-        fetchCollectionsApi().catch(() => []),
-        fetchSuggestionsApi().catch(() => []),
+      const [treeRes, flatRes, collRes, suggRes] = await Promise.allSettled([
+        fetchFolderTreeApi(),
+        fetchFoldersApi(),
+        fetchCollectionsApi(),
+        fetchSuggestionsApi(),
       ]);
-      setFolderTree(Array.isArray(treeData) ? treeData : []);
-      setFlatFolders(Array.isArray(flatData) ? flatData : []);
-      setCollections(Array.isArray(collData) ? collData : []);
-      setSuggestions(Array.isArray(suggData) ? suggData : []);
+
+      if (treeRes.status === 'fulfilled') {
+        setFolderTree(Array.isArray(treeRes.value) ? treeRes.value : []);
+      } else {
+        setFolderTree([]);
+        setError((prev) => prev || treeRes.reason?.message || 'Failed to load folder hierarchy.');
+      }
+
+      setFlatFolders(flatRes.status === 'fulfilled' && Array.isArray(flatRes.value) ? flatRes.value : []);
+      setCollections(collRes.status === 'fulfilled' && Array.isArray(collRes.value) ? collRes.value : []);
+      setSuggestions(suggRes.status === 'fulfilled' && Array.isArray(suggRes.value) ? suggRes.value : []);
     } catch (err) {
       console.error('Failed to load navigation data:', err);
     }
@@ -121,15 +129,23 @@ export default function KnowledgeHubPage() {
     setError(null);
     try {
       let data = [];
+      let normalizedResources = [];
       if (searchQuery.trim()) {
         data = await searchKnowledgeApi({
-          q: searchQuery.trim(),
+          query: searchQuery.trim(),
           type: selectedType,
           folderId: activeView === 'FOLDER' && selectedFolder ? selectedFolder.id : null,
           favoriteOnly: activeView === 'FAVORITES',
           archivedOnly: activeView === 'ARCHIVE',
           sortBy,
         });
+        if (Array.isArray(data)) {
+          normalizedResources = data;
+        } else if (data && Array.isArray(data.resources)) {
+          normalizedResources = data.resources;
+        } else {
+          throw new Error('Unexpected search response format from server.');
+        }
       } else {
         data = await fetchKnowledgeResourcesApi({
           type: selectedType,
@@ -140,10 +156,12 @@ export default function KnowledgeHubPage() {
           archivedOnly: activeView === 'ARCHIVE',
           sortBy,
         });
+        normalizedResources = Array.isArray(data) ? data : [];
       }
-      setResources(Array.isArray(data) ? data : []);
+      setResources(normalizedResources);
     } catch (err) {
       if (!silent) {
+        setResources([]);
         setError(err.message || 'Failed to load knowledge resources.');
       }
     } finally {
@@ -386,12 +404,18 @@ export default function KnowledgeHubPage() {
   };
 
   const handleBulkAcceptHighConfidence = async () => {
+    const highConfidenceIds = suggestions
+      .filter((s) => (s.confidenceScore || 0) >= 0.85)
+      .map((s) => s.id);
+    if (highConfidenceIds.length === 0) return;
+
     try {
-      await bulkOrganizeApi([], true);
+      await bulkOrganizeApi(highConfidenceIds, 'ACCEPT');
       await loadSidebarData();
       loadResources();
     } catch (err) {
       console.error(err);
+      setError(err.message || 'Failed to bulk organize high-confidence suggestions.');
     }
   };
 
@@ -692,7 +716,7 @@ export default function KnowledgeHubPage() {
           <div className={viewMode === 'grid' ? 'grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4' : 'space-y-2.5'}>
             <CardSkeleton count={6} />
           </div>
-        ) : resources.length === 0 ? (
+        ) : error ? null : resources.length === 0 ? (
           <EmptyState
             title="No academic resources found"
             description={
@@ -759,6 +783,7 @@ export default function KnowledgeHubPage() {
         onToggleArchive={handleToggleArchive}
         onDeleteResource={handleDeleteResourcePrompt}
         onOpenConnectModal={() => setConnectModalOpen(true)}
+        refreshVersion={relatedRefreshVersion}
       />
 
       {/* 4. Multi-Select Bulk Actions Toolbar */}
@@ -812,7 +837,10 @@ export default function KnowledgeHubPage() {
         onClose={() => setConnectModalOpen(false)}
         sourceResource={selectedResource}
         allResources={resources}
-        onConnected={() => loadResources()}
+        onConnected={() => {
+          setRelatedRefreshVersion((v) => v + 1);
+          loadResources();
+        }}
       />
 
       <DocumentUploadModal

@@ -2,7 +2,9 @@ package com.aischolartwin.config;
 
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.mock.env.MockEnvironment;
@@ -14,6 +16,13 @@ import java.sql.Statement;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+/**
+ * Quarantined read-only verification test for the live production TiDB Cloud database.
+ * Must NEVER run as part of the normal test suite; executes ONLY when explicitly
+ * opted in via -Dverify.tidb.prod.live=true.
+ */
+@Tag("live-prod")
+@EnabledIfSystemProperty(named = "verify.tidb.prod.live", matches = "true")
 class TiDBCloudLiveConnectionTest {
 
     private static final Logger log = LoggerFactory.getLogger(TiDBCloudLiveConnectionTest.class);

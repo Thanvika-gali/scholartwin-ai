@@ -25,26 +25,26 @@ public class JwtService {
 
     private static final Logger log = LoggerFactory.getLogger(JwtService.class);
 
-    private final String secretKeyString;
+    private final SecretKey signingKey;
     private final long expirationMs;
 
     public JwtService(
         @Value("${app.jwt.secret:404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970}") String secret,
         @Value("${app.jwt.expiration-ms:86400000}") long expirationMs
     ) {
-        this.secretKeyString = secret;
-        this.expirationMs = expirationMs;
-    }
-
-    private SecretKey getSigningKey() {
-        byte[] keyBytes = secretKeyString.getBytes(StandardCharsets.UTF_8);
+        byte[] keyBytes = secret.getBytes(StandardCharsets.UTF_8);
         if (keyBytes.length < 32) {
             // Pad safely to 32 bytes (256 bits) if necessary to satisfy HMAC-SHA256 requirements
             byte[] padded = new byte[32];
             System.arraycopy(keyBytes, 0, padded, 0, keyBytes.length);
             keyBytes = padded;
         }
-        return Keys.hmacShaKeyFor(keyBytes);
+        this.signingKey = Keys.hmacShaKeyFor(keyBytes);
+        this.expirationMs = expirationMs;
+    }
+
+    private SecretKey getSigningKey() {
+        return signingKey;
     }
 
     /**

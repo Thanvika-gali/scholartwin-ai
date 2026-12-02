@@ -47,6 +47,10 @@ class DatabaseConfigTest {
         System.clearProperty("STAGING_DB_PASSWORD");
         System.clearProperty("STAGING_DB_SSL_MODE");
         System.clearProperty("STAGING_DB_CA_PATH");
+        System.clearProperty("STAGING_SPRING_DATASOURCE_URL");
+        System.clearProperty("STAGING_SPRING_DATASOURCE_USERNAME");
+        System.clearProperty("STAGING_SPRING_DATASOURCE_PASSWORD");
+        System.clearProperty("verify.tidb.prod.live");
     }
 
     @Test
@@ -149,6 +153,9 @@ class DatabaseConfigTest {
         assertTrue(url.contains("sslMode=VERIFY_IDENTITY"));
         assertTrue(url.contains("enabledTLSProtocols=TLSv1.2,TLSv1.3"));
         assertTrue(url.contains("serverTimezone=UTC"));
+        assertTrue(url.contains("connectTimeout=10000"));
+        assertTrue(url.contains("socketTimeout=25000"));
+        assertTrue(url.contains("cachePrepStmts=true"));
     }
 
     @Test
@@ -161,7 +168,7 @@ class DatabaseConfigTest {
         MockEnvironment prodEnv = new MockEnvironment();
         sources.forEach(ps -> prodEnv.getPropertySources().addLast(ps));
 
-        assertEquals("update", prodEnv.getProperty("spring.jpa.hibernate.ddl-auto"));
+        assertEquals("none", prodEnv.getProperty("spring.jpa.hibernate.ddl-auto"));
         assertEquals("org.hibernate.dialect.MySQLDialect", prodEnv.getProperty("spring.jpa.properties.hibernate.dialect"));
         assertEquals("100MB", prodEnv.getProperty("spring.servlet.multipart.max-file-size"));
         assertEquals("4000", prodEnv.getProperty("db.port"));
@@ -172,8 +179,8 @@ class DatabaseConfigTest {
     }
 
     @Test
-    @DisplayName("Validate application-staging.yml targets ai_scholartwin_staging and isolates from dotEnv DB_NAME")
-    void shouldIsolateStagingFromProductionDotEnv() throws Exception {
+    @DisplayName("Staging fails closed and never falls back to production DB_* or SPRING_DATASOURCE_* from dotEnv")
+    void shouldRejectProductionCredentialFallbackInStaging() throws Exception {
         YamlPropertySourceLoader loader = new YamlPropertySourceLoader();
         List<PropertySource<?>> sources = loader.load("staging", new ClassPathResource("application-staging.yml"));
         assertFalse(sources.isEmpty());
@@ -182,22 +189,66 @@ class DatabaseConfigTest {
         stagingEnv.setActiveProfiles("staging");
         sources.forEach(ps -> stagingEnv.getPropertySources().addLast(ps));
 
-        assertEquals("update", stagingEnv.getProperty("spring.jpa.hibernate.ddl-auto"));
+        assertEquals("none", stagingEnv.getProperty("spring.jpa.hibernate.ddl-auto"));
         assertEquals("ai_scholartwin_staging", stagingEnv.getProperty("db.name"));
         assertEquals("VERIFY_IDENTITY", stagingEnv.getProperty("db.ssl-mode"));
 
-        Map<String, String> prodLikeDotEnv = Map.of(
+        Map<String, String> prodOnlyDotEnv = Map.of(
                 "DB_HOST", "gateway01.ap-southeast-1.prod.aws.tidbcloud.com",
                 "DB_PORT", "4000",
                 "DB_NAME", "ai_scholartwin",
-                "DB_USERNAME", "staging_user",
-                "DB_PASSWORD", "staging_pass",
-                "DB_SSL_MODE", "VERIFY_IDENTITY"
+                "DB_USERNAME", "prod_user",
+                "DB_PASSWORD", "prod_pass",
+                "SPRING_DATASOURCE_URL", "jdbc:mysql://gateway01.ap-southeast-1.prod.aws.tidbcloud.com:4000/ai_scholartwin",
+                "SPRING_DATASOURCE_USERNAME", "prod_user",
+                "SPRING_DATASOURCE_PASSWORD", "prod_pass"
         );
 
-        DatabaseConfig.ConnectionDetails details = DatabaseConfig.resolveConnectionDetails(stagingEnv, prodLikeDotEnv);
+        IllegalStateException missingHostEx = assertThrows(IllegalStateException.class, () ->
+                DatabaseConfig.resolveConnectionDetails(stagingEnv, prodOnlyDotEnv));
+        assertTrue(missingHostEx.getMessage().contains("SAFETY ABORT"));
+
+        // Even with STAGING_DB_HOST set, missing STAGING_DB_USERNAME must fail closed rather than reading DB_USERNAME
+        Map<String, String> hostWithoutStagingCreds = Map.of(
+                "STAGING_DB_HOST", "gateway01.ap-southeast-1.prod.aws.tidbcloud.com",
+                "DB_USERNAME", "prod_user",
+                "DB_PASSWORD", "prod_pass",
+                "SPRING_DATASOURCE_USERNAME", "prod_user",
+                "SPRING_DATASOURCE_PASSWORD", "prod_pass"
+        );
+        IllegalStateException missingCredEx = assertThrows(IllegalStateException.class, () ->
+                DatabaseConfig.resolveConnectionDetails(stagingEnv, hostWithoutStagingCreds));
+        assertTrue(missingCredEx.getMessage().contains("STAGING_DB_USERNAME"));
+    }
+
+    @Test
+    @DisplayName("Staging strictly uses STAGING_DB_* credentials and targets ai_scholartwin_staging")
+    void shouldUseDedicatedStagingCredentialsAndIsolateFromProdDotEnv() throws Exception {
+        YamlPropertySourceLoader loader = new YamlPropertySourceLoader();
+        List<PropertySource<?>> sources = loader.load("staging", new ClassPathResource("application-staging.yml"));
+        assertFalse(sources.isEmpty());
+
+        MockEnvironment stagingEnv = new MockEnvironment();
+        stagingEnv.setActiveProfiles("staging");
+        sources.forEach(ps -> stagingEnv.getPropertySources().addLast(ps));
+
+        Map<String, String> mixedDotEnv = Map.ofEntries(
+                Map.entry("DB_HOST", "prod-host.tidbcloud.com"),
+                Map.entry("DB_NAME", "ai_scholartwin"),
+                Map.entry("DB_USERNAME", "prod_user"),
+                Map.entry("DB_PASSWORD", "prod_pass"),
+                Map.entry("STAGING_DB_HOST", "staging-host.tidbcloud.com"),
+                Map.entry("STAGING_DB_PORT", "4000"),
+                Map.entry("STAGING_DB_USERNAME", "staging_user"),
+                Map.entry("STAGING_DB_PASSWORD", "staging_pass"),
+                Map.entry("STAGING_DB_SSL_MODE", "VERIFY_IDENTITY")
+        );
+
+        DatabaseConfig.ConnectionDetails details = DatabaseConfig.resolveConnectionDetails(stagingEnv, mixedDotEnv);
         assertTrue(details.isCloud());
-        assertTrue(details.jdbcUrl().contains("/ai_scholartwin_staging?"));
+        assertEquals("staging_user", details.username());
+        assertEquals("staging_pass", details.password());
+        assertTrue(details.jdbcUrl().startsWith("jdbc:mysql://staging-host.tidbcloud.com:4000/ai_scholartwin_staging?"));
         assertFalse(details.jdbcUrl().contains("/ai_scholartwin?"));
         assertEquals("VERIFY_IDENTITY", details.sslMode());
     }
@@ -217,5 +268,54 @@ class DatabaseConfigTest {
 
         assertTrue(ex.getMessage().contains("SAFETY ABORT"));
         assertTrue(ex.getMessage().contains("ai_scholartwin_staging"));
+    }
+
+    @Test
+    @DisplayName("Automated tests fail closed when resolving default/production ai_scholartwin or cloud hosts without staging")
+    void shouldFailClosedInTestModeForProductionTargets() {
+        MockEnvironment defaultEnv = new MockEnvironment();
+        DatabaseConfig.ConnectionDetails localProdDetails = new DatabaseConfig.ConnectionDetails(
+                "jdbc:mysql://localhost:3306/ai_scholartwin?useSSL=false",
+                "scholartwin_user",
+                "scholartwin_password",
+                "com.mysql.cj.jdbc.Driver",
+                false,
+                "DISABLED"
+        );
+        IllegalStateException localEx = assertThrows(IllegalStateException.class, () ->
+                DatabaseConfig.validateTargetForRuntime(defaultEnv, localProdDetails, true));
+        assertTrue(localEx.getMessage().contains("SAFETY ABORT"));
+
+        DatabaseConfig.ConnectionDetails cloudDetails = new DatabaseConfig.ConnectionDetails(
+                "jdbc:mysql://gateway01.ap-southeast-1.prod.aws.tidbcloud.com:4000/ai_scholartwin?sslMode=VERIFY_IDENTITY",
+                "user",
+                "pass",
+                "com.mysql.cj.jdbc.Driver",
+                true,
+                "VERIFY_IDENTITY"
+        );
+        IllegalStateException cloudEx = assertThrows(IllegalStateException.class, () ->
+                DatabaseConfig.validateTargetForRuntime(defaultEnv, cloudDetails, true));
+        assertTrue(cloudEx.getMessage().contains("SAFETY ABORT"));
+
+        DatabaseConfig.ConnectionDetails isolatedLocalTestDb = new DatabaseConfig.ConnectionDetails(
+                "jdbc:mysql://localhost:3306/ai_scholartwin_test?useSSL=false",
+                "test_user",
+                "test_pass",
+                "com.mysql.cj.jdbc.Driver",
+                false,
+                "DISABLED"
+        );
+        assertDoesNotThrow(() -> DatabaseConfig.validateTargetForRuntime(defaultEnv, isolatedLocalTestDb, true));
+    }
+
+    @Test
+    @DisplayName("TiDBCloudLiveConnectionTest is quarantined behind explicit verify.tidb.prod.live opt-in")
+    void shouldQuarantineTiDBCloudLiveConnectionTest() {
+        org.junit.jupiter.api.condition.EnabledIfSystemProperty annotation =
+                TiDBCloudLiveConnectionTest.class.getAnnotation(org.junit.jupiter.api.condition.EnabledIfSystemProperty.class);
+        assertNotNull(annotation);
+        assertEquals("verify.tidb.prod.live", annotation.named());
+        assertEquals("true", annotation.matches());
     }
 }

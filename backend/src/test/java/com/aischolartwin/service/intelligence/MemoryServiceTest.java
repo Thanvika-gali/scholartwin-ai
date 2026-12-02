@@ -131,4 +131,52 @@ class MemoryServiceTest {
 
         verify(memoryRepository).delete(mem);
     }
+
+    @Test
+    @DisplayName("AI-04: createMemory rejects api_key=, AIza..., and standalone sk-proj-/sk- tokens while allowing legitimate prose")
+    void createMemory_secretPatternConsistency() {
+        String[] blockedContents = {
+                "api_key=abcdef1234567890",
+                "AIzaSyD123456789012345678901234567890",
+                "sk-proj-testkey1234567890abcdef",
+                "sk-1234567890abcdefghijklmnop"
+        };
+
+        for (String blocked : blockedContents) {
+            MemoryDtos.CreateMemoryRequest req = new MemoryDtos.CreateMemoryRequest(
+                    MemoryCategory.TECHNICAL,
+                    "Key Check",
+                    "Using credential " + blocked + " in lab",
+                    MemoryType.FACT,
+                    MemoryProvenance.USER_EXPLICIT,
+                    MemorySourceType.MANUAL_ENTRY,
+                    "Test",
+                    1.0,
+                    MemoryImportance.LOW
+            );
+            assertThrows(InvalidPayloadException.class, () -> memoryService.createMemory(testUser, req));
+            assertEquals("Using credential [REDACTED_SECRET] in lab", MemoryService.redactSensitiveData("Using credential " + blocked + " in lab"));
+        }
+
+        // Legitimate user content with hyphenated words is preserved
+        when(memoryRepository.save(any(UserMemory.class))).thenAnswer(inv -> {
+            UserMemory m = inv.getArgument(0, UserMemory.class);
+            m.setId(55L);
+            return m;
+        });
+
+        MemoryDtos.CreateMemoryRequest validReq = new MemoryDtos.CreateMemoryRequest(
+                MemoryCategory.LEARNING,
+                "Task Planning",
+                "Studying task-based distributed scheduling algorithms and Spring Boot REST patterns.",
+                MemoryType.FACT,
+                MemoryProvenance.USER_EXPLICIT,
+                MemorySourceType.MANUAL_ENTRY,
+                "Test",
+                0.9,
+                MemoryImportance.MEDIUM
+        );
+        MemoryDtos.MemoryResponse res = memoryService.createMemory(testUser, validReq);
+        assertEquals(55L, res.id());
+    }
 }

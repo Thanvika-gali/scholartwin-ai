@@ -19,12 +19,14 @@ export default function ResourceDetailsPanel({
   onToggleArchive,
   onDeleteResource,
   onOpenConnectModal,
+  refreshVersion = 0,
 }) {
   const [activeTab, setActiveTab] = useState('intelligence'); // 'intelligence' | 'overview' | 'related'
   const [intelligence, setIntelligence] = useState(null);
   const [loadingIntelligence, setLoadingIntelligence] = useState(false);
   const [relatedResources, setRelatedResources] = useState([]);
   const [loadingRelated, setLoadingRelated] = useState(false);
+  const [relatedError, setRelatedError] = useState('');
   const [isRegenerating, setIsRegenerating] = useState(false);
   const [folderId, setFolderId] = useState('');
 
@@ -45,16 +47,19 @@ export default function ResourceDetailsPanel({
     } else {
       setIntelligence(null);
     }
+  }, [resource]);
 
-    // Load related resources
-    setLoadingRelated(true);
+  useEffect(() => {
+    if (!resource) return;
+
     fetchRelatedResourcesApi(resource.resourceType, resource.id)
       .then((res) => {
+        setRelatedError('');
         setRelatedResources(Array.isArray(res) ? res : []);
       })
       .catch(() => setRelatedResources([]))
       .finally(() => setLoadingRelated(false));
-  }, [resource]);
+  }, [resource, refreshVersion]);
 
   if (!isOpen || !resource) return null;
 
@@ -78,11 +83,19 @@ export default function ResourceDetailsPanel({
   };
 
   const handleDisconnect = async (targetType, targetId) => {
+    setRelatedError('');
     try {
       await disconnectResourceApi(resource.resourceType, resource.id, targetType, targetId);
-      setRelatedResources((prev) => prev.filter((r) => r.id !== targetId || r.resourceType !== targetType));
+      setRelatedResources((prev) =>
+        prev.filter((r) => {
+          const itemType = r.targetType || r.resourceType;
+          const itemId = r.targetId ?? r.id;
+          return itemId !== targetId || itemType !== targetType;
+        })
+      );
     } catch (err) {
       console.error(err);
+      setRelatedError(err.message || 'Failed to disconnect relation.');
     }
   };
 
@@ -273,6 +286,12 @@ export default function ResourceDetailsPanel({
               </Button>
             </div>
 
+            {relatedError && (
+              <div className="mb-2 p-2 rounded-lg bg-status-error/10 border border-status-error/30 text-[11px] text-status-error">
+                {relatedError}
+              </div>
+            )}
+
             {loadingRelated ? (
               <div className="py-8 text-center text-text-muted">Loading connections...</div>
             ) : relatedResources.length === 0 ? (
@@ -288,36 +307,44 @@ export default function ResourceDetailsPanel({
               </div>
             ) : (
               <div className="space-y-2">
-                {relatedResources.map((rel) => (
-                  <div
-                    key={`${rel.resourceType}-${rel.id}`}
-                    className="p-3 rounded-xl bg-bg-surface-elevated border border-border-default flex items-start justify-between gap-2"
-                  >
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-1.5 mb-1">
-                        <Badge variant="teal" size="xs">
-                          {rel.resourceType}
-                        </Badge>
-                        <span className="font-semibold text-text-primary truncate max-w-[170px]">
-                          {rel.title}
-                        </span>
-                      </div>
-                      <p className="text-[11px] text-text-muted line-clamp-1">
-                        {rel.folderName || 'Smart Inbox'}
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => handleDisconnect(rel.resourceType, rel.id)}
-                      className="text-text-muted hover:text-status-error p-1 cursor-pointer"
-                      title="Disconnect relation"
+                {relatedResources.map((rel) => {
+                  const relType = rel.targetType || rel.resourceType;
+                  const relId = rel.targetId ?? rel.id;
+                  const relTitle = rel.targetTitle || rel.title;
+                  const relSubtitle = rel.reason || rel.relationType || rel.folderName || 'Related material';
+                  return (
+                    <div
+                      key={`${relType}-${relId}`}
+                      className="p-3 rounded-xl bg-bg-surface-elevated border border-border-default flex items-start justify-between gap-2"
                     >
-                      <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                      </svg>
-                    </button>
-                  </div>
-                ))}
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5 mb-1">
+                          <Badge variant="teal" size="xs">
+                            {relType}
+                          </Badge>
+                          <span className="font-semibold text-text-primary truncate max-w-[170px]" title={relTitle}>
+                            {relTitle}
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-text-muted line-clamp-1">
+                          {relSubtitle}
+                        </p>
+                      </div>
+                      {rel.isManual !== false && (
+                        <button
+                          type="button"
+                          onClick={() => handleDisconnect(relType, relId)}
+                          className="text-text-muted hover:text-status-error p-1 cursor-pointer"
+                          title="Disconnect relation"
+                        >
+                          <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                          </svg>
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
             )}
           </div>

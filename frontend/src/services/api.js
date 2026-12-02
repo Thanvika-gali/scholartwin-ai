@@ -33,6 +33,7 @@ export function removeStoredToken() {
 const RETRYABLE_GATEWAY_STATUSES = new Set([502, 503, 504]);
 const DEFAULT_GET_TIMEOUT_MS = 35000;
 const DEFAULT_MUTATION_TIMEOUT_MS = 60000;
+export const DEFAULT_AUTH_TIMEOUT_MS = 95000;
 const DEFAULT_RETRY_DELAYS_MS = [1200, 2500];
 
 function delay(ms) {
@@ -175,6 +176,38 @@ async function request(endpoint, options = {}) {
   return parseJsonOrTextResponse(response, 'Request');
 }
 
+let inFlightWarmup = null;
+let lastWarmupAt = 0;
+
+/**
+ * Lightweight non-blocking health probe to wake a sleeping backend (e.g. Render free tier)
+ * while the user is filling out the login/signup form. Never throws.
+ */
+export function warmUpBackendApi() {
+  const now = Date.now();
+  if (inFlightWarmup) return inFlightWarmup;
+  if (now - lastWarmupAt < 60000) return Promise.resolve(true);
+
+  inFlightWarmup = resilientFetch(
+    '/actuator/health',
+    { method: 'GET', headers: { Accept: 'application/json' } },
+    { timeoutMs: DEFAULT_AUTH_TIMEOUT_MS, allowRetry: true, retryDelaysMs: [2000, 4000] }
+  )
+    .then((res) => {
+      if (res && res.ok) {
+        lastWarmupAt = Date.now();
+        return true;
+      }
+      return false;
+    })
+    .catch(() => false)
+    .finally(() => {
+      inFlightWarmup = null;
+    });
+
+  return inFlightWarmup;
+}
+
 /**
  * Backend Health Endpoint
  */
@@ -199,6 +232,7 @@ export async function fetchHealthStatus() {
 export async function registerApi(fullName, email, password) {
   return await request('/api/auth/register', {
     method: 'POST',
+    timeoutMs: DEFAULT_AUTH_TIMEOUT_MS,
     body: JSON.stringify({ fullName, email, password }),
   });
 }
@@ -209,6 +243,7 @@ export async function registerApi(fullName, email, password) {
 export async function loginApi(email, password) {
   return await request('/api/auth/login', {
     method: 'POST',
+    timeoutMs: DEFAULT_AUTH_TIMEOUT_MS,
     body: JSON.stringify({ email, password }),
   });
 }
@@ -825,7 +860,7 @@ export async function uploadResumeApi(file, title, onProgress) {
   if (onProgress) {
     return new Promise((resolve, reject) => {
       const xhr = new XMLHttpRequest();
-      xhr.open('POST', '/api/career/resumes');
+      xhr.open('POST', resolveUrl('/api/career/resumes'));
       if (token) {
         xhr.setRequestHeader('Authorization', `Bearer ${token}`);
       }
@@ -964,7 +999,7 @@ export async function reanalyzeResumeApi(id) {
  * Get Resume Analysis by Resume ID
  */
 export async function fetchResumeAnalysis(id) {
-  return await request(`/api/career/analysis/resume/${id}`, { method: 'GET' });
+  return await request(`/api/career/resumes/${id}/analysis`, { method: 'GET' });
 }
 
 /**
@@ -1122,7 +1157,7 @@ export async function fetchFoldersApi() {
 }
 
 export async function fetchFolderTreeApi() {
-  return await request('/api/knowledge/folders/tree', { method: 'GET' });
+  return await request('/api/knowledge/folders?tree=true', { method: 'GET' });
 }
 
 export async function createFolderApi(folderData) {
@@ -1139,9 +1174,9 @@ export async function updateFolderApi(id, folderData) {
   });
 }
 
-export async function moveFolderApi(id, targetParentId) {
+export async function moveFolderApi(id, targetParentId = null) {
   return await request(`/api/knowledge/folders/${id}/move`, {
-    method: 'PUT',
+    method: 'POST',
     body: JSON.stringify({ targetParentId }),
   });
 }
@@ -1159,7 +1194,7 @@ export async function fetchKnowledgeResourcesApi(params = {}) {
   if (params.type && params.type !== 'ALL') query.append('type', params.type);
   if (params.folderId != null) query.append('folderId', params.folderId);
   if (params.inboxOnly) query.append('inboxOnly', 'true');
-  if (params.favoriteOnly) query.append('favoriteOnly', 'true');
+  if (params.favoriteOnly) query.append('favoritesOnly', 'true');
   if (params.pinnedOnly) query.append('pinnedOnly', 'true');
   if (params.archivedOnly) query.append('archivedOnly', 'true');
   if (params.search && params.search.trim()) query.append('search', params.search.trim());
@@ -1175,11 +1210,18 @@ export async function fetchSmartInboxApi() {
   return await request('/api/knowledge/inbox', { method: 'GET' });
 }
 
-export async function moveResourceApi(resourceType, id, targetFolderId) {
-  return await request(`/api/knowledge/resources/${resourceType}/${id}/move`, {
-    method: 'PUT',
-    body: JSON.stringify({ targetFolderId }),
-  });
+export async function moveResourceApi(resourceType, id, targetFolderId = null) {
+  const query = new URLSearchParams();
+  if (targetFolderId != null && targetFolderId !== '') {
+    query.append('targetFolderId', targetFolderId);
+  }
+  const qs = query.toString();
+  return await request(
+    qs
+      ? `/api/knowledge/resources/${resourceType}/${id}/move?${qs}`
+      : `/api/knowledge/resources/${resourceType}/${id}/move`,
+    { method: 'POST' }
+  );
 }
 
 export async function toggleFavoriteResourceApi(resourceType, id) {
@@ -1206,16 +1248,17 @@ export async function fetchRelatedResourcesApi(resourceType, id) {
   return await request(`/api/knowledge/resources/${resourceType}/${id}/related`, { method: 'GET' });
 }
 
-export async function connectResourceApi(sourceType, sourceId, targetType, targetId, relationType = 'RELATED') {
-  return await request('/api/knowledge/resources/connect', {
+export async function connectResourceApi(sourceType, sourceId, targetType, targetId, relationType = 'RELATED', reason = null) {
+  return await request(`/api/knowledge/resources/${sourceType}/${sourceId}/connect`, {
     method: 'POST',
-    body: JSON.stringify({ sourceType, sourceId, targetType, targetId, relationType }),
+    body: JSON.stringify({ targetType, targetId, relationType, reason }),
   });
 }
 
 export async function disconnectResourceApi(sourceType, sourceId, targetType, targetId) {
-  const query = new URLSearchParams({ sourceType, sourceId, targetType, targetId }).toString();
-  return await request(`/api/knowledge/resources/disconnect?${query}`, { method: 'DELETE' });
+  return await request(`/api/knowledge/resources/${sourceType}/${sourceId}/connect/${targetType}/${targetId}`, {
+    method: 'DELETE',
+  });
 }
 
 export async function executeBulkActionApi(action, resourceType, resourceIds, targetFolderId = null, tag = null) {
@@ -1244,10 +1287,11 @@ export async function rejectSuggestionApi(id) {
   });
 }
 
-export async function bulkOrganizeApi(suggestionIds = [], autoAcceptAll = false) {
-  return await request('/api/knowledge/organize/bulk', {
+export async function bulkOrganizeApi(suggestionIds = [], action = 'ACCEPT') {
+  const normalizedAction = typeof action === 'boolean' ? 'ACCEPT' : (action || 'ACCEPT');
+  return await request('/api/knowledge/organize', {
     method: 'POST',
-    body: JSON.stringify({ suggestionIds, autoAcceptAll }),
+    body: JSON.stringify({ suggestionIds, action: normalizedAction }),
   });
 }
 
@@ -1317,7 +1361,8 @@ export async function removeCollectionItemApi(id, resourceType, resourceId) {
 // --- Search & Analytics ---
 export async function searchKnowledgeApi(params = {}) {
   const query = new URLSearchParams();
-  if (params.q) query.append('q', params.q);
+  const term = params.query ?? params.q;
+  if (term && String(term).trim()) query.append('query', String(term).trim());
   if (params.type && params.type !== 'ALL') query.append('type', params.type);
   if (params.folderId != null) query.append('folderId', params.folderId);
   if (params.favoriteOnly) query.append('favoriteOnly', 'true');
@@ -1361,7 +1406,7 @@ export async function fetchDocumentIntelligenceApi(id) {
 }
 
 export async function regenerateDocumentIntelligenceApi(id) {
-  return await request(`/api/documents/${id}/intelligence/regenerate`, { method: 'POST' });
+  return await request(`/api/documents/${id}/regenerate-intelligence`, { method: 'POST' });
 }
 
 // ==========================================

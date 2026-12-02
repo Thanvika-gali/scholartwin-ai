@@ -5,6 +5,7 @@ import com.aischolartwin.dto.LoginRequest;
 import com.aischolartwin.dto.MessageResponse;
 import com.aischolartwin.dto.RegisterRequest;
 import com.aischolartwin.dto.UserResponse;
+import com.aischolartwin.security.CustomUserDetails;
 import com.aischolartwin.service.AuthService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
@@ -52,6 +53,9 @@ public class AuthController {
     public ResponseEntity<UserResponse> getCurrentUser(@AuthenticationPrincipal UserDetails userDetails) {
         if (userDetails == null) {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        }
+        if (userDetails instanceof CustomUserDetails customUserDetails) {
+            return ResponseEntity.ok(UserResponse.fromEntity(customUserDetails.getUser()));
         }
         UserResponse response = authService.getCurrentUser(userDetails.getUsername());
         return ResponseEntity.ok(response);

@@ -1133,14 +1133,14 @@ export default function CareerHubPage() {
                                   <span className="text-[11px] text-text-muted">
                                     {formatActionCategory(action.category)}
                                   </span>
-                                  {action.targetRoleOrSkill && (
+                                  {(action.relatedSkillOrRole || action.targetRoleOrSkill) && (
                                     <span className="text-[11px] text-brand-teal font-semibold">
-                                      Target: {action.targetRoleOrSkill}
+                                      Target: {action.relatedSkillOrRole || action.targetRoleOrSkill}
                                     </span>
                                   )}
-                                  {action.dueDate && (
+                                  {(action.suggestedDeadline || action.dueDate) && (
                                     <span className="text-[11px] text-text-muted">
-                                      Due: {action.dueDate.substring(0, 10)}
+                                      Due: {String(action.suggestedDeadline || action.dueDate).substring(0, 10)}
                                     </span>
                                   )}
                                   {action.category === 'DSA_PRACTICE' && (

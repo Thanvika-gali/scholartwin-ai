@@ -17,8 +17,16 @@ import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.transaction.annotation.Transactional;
 
+import java.io.ByteArrayOutputStream;
 import java.time.LocalDate;
+
+import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.pdfbox.pdmodel.PDPage;
+import org.apache.pdfbox.pdmodel.PDPageContentStream;
+import org.apache.pdfbox.pdmodel.font.PDType1Font;
+import org.apache.pdfbox.pdmodel.font.Standard14Fonts;
 
 import static org.hamcrest.Matchers.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
@@ -26,6 +34,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @SpringBootTest
 @AutoConfigureMockMvc
+@Transactional
 class CareerControllerIntegrationTest {
 
     @Autowired
@@ -62,27 +71,43 @@ class CareerControllerIntegrationTest {
 
     @BeforeEach
     void setUp() {
-        careerActionRepository.deleteAll();
-        careerSkillRepository.deleteAll();
-        jobDescriptionAnalysisRepository.deleteAll();
-        resumeRepository.deleteAll();
-
-        String emailA = "alice.career." + System.currentTimeMillis() + "@univ.edu";
+        long suffix = System.nanoTime();
+        String emailA = "alice.career." + suffix + "@univ.edu";
         userA = new User("Alice Career", emailA, passwordEncoder.encode("pass123"));
-        userA = userRepository.save(userA);
+        userA = userRepository.saveAndFlush(userA);
         tokenA = jwtService.generateToken(userA);
 
-        String emailB = "bob.career." + System.currentTimeMillis() + "@univ.edu";
+        String emailB = "bob.career." + suffix + "@univ.edu";
         userB = new User("Bob Career", emailB, passwordEncoder.encode("pass123"));
-        userB = userRepository.save(userB);
+        userB = userRepository.saveAndFlush(userB);
         tokenB = jwtService.generateToken(userB);
+    }
+
+    private byte[] createValidResumePdfBytes() throws Exception {
+        try (PDDocument doc = new PDDocument(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            PDPage page = new PDPage();
+            doc.addPage(page);
+            try (PDPageContentStream cs = new PDPageContentStream(doc, page)) {
+                cs.beginText();
+                cs.setFont(new PDType1Font(Standard14Fonts.FontName.HELVETICA), 11);
+                cs.newLineAtOffset(50, 720);
+                cs.showText("Alice Algorithm - Software Engineer | alice@example.com");
+                cs.newLineAtOffset(0, -18);
+                cs.showText("Skills: Java, Spring Boot, React, MySQL, Docker");
+                cs.newLineAtOffset(0, -18);
+                cs.showText("Projects: Built Cloud Pipeline achieving 40% latency reduction");
+                cs.endText();
+            }
+            doc.save(out);
+            return out.toByteArray();
+        }
     }
 
     @Test
     @DisplayName("Complete Career Intelligence Lifecycle: Upload, Parse, Analyze, Skills, Roles, Actions, and Dashboard")
     void completeCareerLifecycle_succeeds() throws Exception {
-        // 1. Upload PDF Resume with valid magic bytes
-        byte[] pdfBytes = "%PDF-1.4\nAlice Algorithm\nSoftware Engineer\nalice@example.com\nJava, Spring Boot, React, MySQL, Docker\nProjects: Built Cloud Pipeline\n".getBytes();
+        // 1. Upload PDF Resume with valid PDFBox document bytes
+        byte[] pdfBytes = createValidResumePdfBytes();
         MockMultipartFile resumeFile = new MockMultipartFile(
                 "file", "alice_resume.pdf", "application/pdf", pdfBytes);
 
@@ -157,7 +182,7 @@ class CareerControllerIntegrationTest {
                 .andExpect(jsonPath("$.jobTitle").value("Full Stack Engineer"))
                 .andExpect(jsonPath("$.matchPercentage").isNumber());
 
-        // 7. Career Action CRUD
+        // 7. Career Action CRUD (including CAR-03 optional description & CAR-04 field round-trip)
         CareerActionRequest actionReq = new CareerActionRequest(
                 "Practice Dynamic Programming Patterns",
                 "Solve 5 DP problems on LeetCode before technical screening",
@@ -174,10 +199,46 @@ class CareerControllerIntegrationTest {
                         .content(objectMapper.writeValueAsString(actionReq)))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.title").value("Practice Dynamic Programming Patterns"))
+                .andExpect(jsonPath("$.relatedSkillOrRole").value("SDE"))
+                .andExpect(jsonPath("$.suggestedDeadline").value(LocalDate.now().plusDays(5).toString()))
                 .andExpect(jsonPath("$.status").value("NOT_STARTED"))
                 .andReturn();
 
         Long actionId = objectMapper.readTree(actionResult.getResponse().getContentAsString()).get("id").asLong();
+
+        // Omitted, empty, and whitespace-only descriptions fall back cleanly to title without 500
+        for (String optDesc : new String[]{null, "", "   "}) {
+            CareerActionRequest optReq = new CareerActionRequest(
+                    "Build Microservice Project",
+                    optDesc,
+                    null,
+                    CareerActionPriority.MEDIUM,
+                    CareerActionCategory.PROJECT_CREATION,
+                    "Java",
+                    LocalDate.now().plusDays(10)
+            );
+            mockMvc.perform(post("/api/career/actions")
+                            .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenA)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(optReq)))
+                    .andExpect(status().isCreated())
+                    .andExpect(jsonPath("$.description").value("Build Microservice Project"))
+                    .andExpect(jsonPath("$.relatedSkillOrRole").value("Java"));
+        }
+
+        // Blank title rejected cleanly with 400
+        CareerActionRequest invalidReq = new CareerActionRequest("   ", "desc", null, null, null, null, null);
+        mockMvc.perform(post("/api/career/actions")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenA)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(invalidReq)))
+                .andExpect(status().isBadRequest());
+
+        // Latest resume analysis route
+        mockMvc.perform(get("/api/career/resumes/" + resumeId + "/analysis")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenA))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.overallScore").isNumber());
 
         // Mark action completed
         CareerActionUpdateRequest updateActionReq = new CareerActionUpdateRequest(

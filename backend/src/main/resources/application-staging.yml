@@ -11,11 +11,13 @@ spring:
     name: ai-scholartwin-staging
   datasource:
     url: ${STAGING_SPRING_DATASOURCE_URL:jdbc:mysql://localhost:3306/ai_scholartwin_staging?useSSL=false&serverTimezone=UTC}
-    username: ${STAGING_DB_USERNAME:${DB_USERNAME:}}
-    password: ${STAGING_DB_PASSWORD:${DB_PASSWORD:}}
+    username: ${STAGING_DB_USERNAME:}
+    password: ${STAGING_DB_PASSWORD:}
     driver-class-name: com.mysql.cj.jdbc.Driver
     hikari:
       connection-timeout: 15000
+      validation-timeout: 5000
+      keepalive-time: 240000
       initialization-fail-timeout: 1
       maximum-pool-size: 10
       minimum-idle: 2
@@ -23,25 +25,27 @@ spring:
       max-lifetime: 1800000
   jpa:
     hibernate:
-      ddl-auto: update
+      ddl-auto: ${DDL_AUTO:none}
     open-in-view: false
     show-sql: false
     properties:
       hibernate:
         dialect: org.hibernate.dialect.MySQLDialect
+        boot:
+          allow_jdbc_metadata_access: false
   servlet:
     multipart:
       max-file-size: ${DOCUMENT_MAX_FILE_SIZE:100MB}
       max-request-size: ${DOCUMENT_MAX_REQUEST_SIZE:110MB}
 
 db:
-  host: ${STAGING_DB_HOST:${DB_HOST:}}
-  port: ${STAGING_DB_PORT:${DB_PORT:4000}}
+  host: ${STAGING_DB_HOST:}
+  port: ${STAGING_DB_PORT:4000}
   name: ${STAGING_DB_NAME:ai_scholartwin_staging}
-  username: ${STAGING_DB_USERNAME:${DB_USERNAME:}}
-  password: ${STAGING_DB_PASSWORD:${DB_PASSWORD:}}
-  ssl-mode: ${STAGING_DB_SSL_MODE:${DB_SSL_MODE:VERIFY_IDENTITY}}
-  ca-path: ${STAGING_DB_CA_PATH:${DB_CA_PATH:backend/certs/ca.pem}}
+  username: ${STAGING_DB_USERNAME:}
+  password: ${STAGING_DB_PASSWORD:}
+  ssl-mode: ${STAGING_DB_SSL_MODE:VERIFY_IDENTITY}
+  ca-path: ${STAGING_DB_CA_PATH:backend/certs/ca.pem}
 
 app:
   jwt:

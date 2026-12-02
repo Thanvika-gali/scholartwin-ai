@@ -29,7 +29,10 @@ public class MemoryService {
     private static final Pattern SENSITIVE_DATA_PATTERN = Pattern.compile(
             "(?i)(password\\s*[:=]\\s*\\S+|secret[_-]?key\\s*[:=]\\s*\\S+|api[_-]?key\\s*[:=]\\s*[a-zA-Z0-9_-]{12,}|" +
             "bearer\\s+[a-zA-Z0-9_.-]{20,}|eyJh[a-zA-Z0-9_-]{10,}\\.[a-zA-Z0-9_-]{10,}\\.[a-zA-Z0-9_-]{10,}|" +
-            "AIza[0-9A-Za-z-_]{30,40}|AKIA[0-9A-Z]{16}|-----BEGIN [A-Z\\s]*PRIVATE KEY-----|(jdbc:mysql|mongodb|postgres|redis):\\/\\/[^\\s]+|" +
+            "AIza[0-9A-Za-z-_]{30,40}|AKIA[0-9A-Z]{16}|" +
+            "\\bsk-proj-[a-zA-Z0-9_-]{12,}|\\bsk-(?:ant-|svcacct-|live-|test-)?[a-zA-Z0-9_-]{20,}|" +
+            "\\bgh[pousr]_[a-zA-Z0-9]{20,}|\\bgithub_pat_[a-zA-Z0-9_]{20,}|\\bxox[baprs]-[a-zA-Z0-9-]{10,}|" +
+            "-----BEGIN [A-Z\\s]*PRIVATE KEY-----|(jdbc:mysql|mongodb|postgres|redis):\\/\\/[^\\s]+|" +
             "password|secret[_-]?key|private[_-]?key)"
     );
 

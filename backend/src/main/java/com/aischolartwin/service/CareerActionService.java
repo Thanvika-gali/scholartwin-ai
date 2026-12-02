@@ -34,18 +34,19 @@ public class CareerActionService {
 
     @Transactional
     public CareerActionResponse createAction(User user, CareerActionRequest request) {
-        if (request.title() == null || request.title().isBlank()) {
+        if (request == null || request.title() == null || request.title().isBlank()) {
             throw new InvalidPayloadException("Action title is required.");
         }
 
+        String normalizedTitle = request.title().trim();
         String description = (request.description() != null && !request.description().isBlank())
                 ? request.description().trim()
-                : request.title().trim();
+                : normalizedTitle;
 
         CareerAction action = new CareerAction(
                 user,
-                request.title().trim(),
-                request.description().trim(),
+                normalizedTitle,
+                description,
                 request.reasonAndEvidence(),
                 request.priority() != null ? request.priority() : CareerActionPriority.MEDIUM,
                 request.category() != null ? request.category() : CareerActionCategory.GENERAL,
