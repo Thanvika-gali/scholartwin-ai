@@ -33,13 +33,14 @@ public class ChunkingService {
         // Build list of text segments tagged with their source page number
         List<TextSegment> segments = new ArrayList<>();
         for (ExtractedPage page : pages) {
-            String text = page.getText();
-            if (text == null || text.isBlank()) {
+            String rawText = page.getText();
+            if (rawText == null || rawText.isBlank()) {
                 continue;
             }
+            String text = rawText.replace("\r\n", "\n").replace("\r", "\n");
 
             // Split into paragraphs first
-            String[] paragraphs = text.split("\n\n");
+            String[] paragraphs = text.split("\\n\\s*\\n");
             for (String p : paragraphs) {
                 String trimmedP = p.trim();
                 if (trimmedP.isEmpty()) {

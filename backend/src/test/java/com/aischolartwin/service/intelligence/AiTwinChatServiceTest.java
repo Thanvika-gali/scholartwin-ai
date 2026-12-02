@@ -17,6 +17,9 @@ import com.aischolartwin.repository.KnowledgeItemRepository;
 import com.aischolartwin.repository.intelligence.AIInteractionLogRepository;
 import com.aischolartwin.repository.intelligence.MemoryPreferenceRepository;
 import com.aischolartwin.repository.learning.LearningProfileRepository;
+import com.aischolartwin.service.extraction.ChunkingService;
+import com.aischolartwin.service.extraction.ExtractedPage;
+import com.aischolartwin.service.extraction.GeneratedChunk;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -25,8 +28,17 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.Pageable;
+import org.springframework.test.util.ReflectionTestUtils;
 
+import javax.net.ssl.SSLSession;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpHeaders;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.net.http.HttpTimeoutException;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -374,5 +386,296 @@ class AiTwinChatServiceTest {
                 Exception timeout = new java.net.http.HttpTimeoutException("request timed out");
                 String timeoutMsg = AiTwinChatService.classifyGeminiFailure(timeout);
                 assertTrue(timeoutMsg.contains("timed out"));
+        }
+
+        @Test
+        @DisplayName("1. Direct notes query + ChunkingService pipeline returns verified PDF facts and page citations")
+        void rag_directQuestionAboutUploadedNotes_usesLiveGeminiWithCitations() {
+                LearningProfile profile = new LearningProfile(testUser);
+                profile.setTargetRole("SDE");
+                when(profileRepository.findByUser(testUser)).thenReturn(Optional.of(profile));
+
+                ChunkingService chunkingService = new ChunkingService(1000, 150);
+                List<GeneratedChunk> generated = chunkingService.chunkPages(List.of(
+                        new ExtractedPage(3,
+                                "1. Sliding Window Pattern: Essential for Google interviews on contiguous subarray optimization.\r\n\r\n" +
+                                        "2. Two Pointers Pattern: Key pattern for sorted arrays, achieving O(n) time and O(1) space.",
+                                false, false)
+                ));
+                assertEquals(1, generated.size());
+
+                Document doc = buildDoc(50L, "DSA_Notes.pdf");
+                DocumentChunk chunk = buildChunk(501L, doc, 0, generated.get(0).getStartPage(), generated.get(0).getEndPage(), generated.get(0).getText());
+                when(documentChunkRepository.findRecentByUser(eq(testUser), any(Pageable.class)))
+                        .thenReturn(List.of(chunk));
+
+                final HttpRequest[] capturedReq = new HttpRequest[1];
+                AiTwinChatService serviceWithGemini = createServiceWithSender(req -> {
+                        capturedReq[0] = req;
+                        return jsonResponse(200, """
+                                {"candidates":[{"content":{"parts":[{"text":"From **DSA_Notes.pdf (p. 3)**, your notes highlight **Sliding Window** and **Two Pointers**."}]}}]}
+                                """);
+                });
+                ReflectionTestUtils.setField(serviceWithGemini, "geminiApiKey", "AIzaDummyTestKey1234567890123456");
+
+                AiTwinChatDtos.ChatMessageResponse res = serviceWithGemini.processMessage(
+                        testUser,
+                        new AiTwinChatDtos.ChatMessageRequest("What patterns do my uploaded DSA notes cover?", null, null)
+                );
+
+                assertEquals("GEMINI_RESPONSE", res.groundingMode());
+                assertNull(res.providerNotice());
+                assertFalse(res.documentCitations().isEmpty());
+                assertEquals("DSA_Notes.pdf", res.documentCitations().get(0).documentTitle());
+                assertEquals(3, res.documentCitations().get(0).startPage());
+                assertNotNull(capturedReq[0]);
+                assertFalse(capturedReq[0].uri().toString().contains("AIza"), "API key must not be sent in URI query string");
+                assertEquals("AIzaDummyTestKey1234567890123456",
+                        capturedReq[0].headers().firstValue("x-goog-api-key").orElse(""));
+        }
+
+        @Test
+        @DisplayName("2 & 3. Specific count (2 patterns) & ranking query extracts exact top 2 patterns from notes without boilerplate or question repetition")
+        void rag_rankedTwoPatternsForGoogleInterview_returnsExactTwoNotePatternsNoBoilerplate() {
+                LearningProfile profile = new LearningProfile(testUser);
+                profile.setTargetRole("Google SWE");
+                when(profileRepository.findByUser(testUser)).thenReturn(Optional.of(profile));
+
+                Document doc = buildDoc(60L, "Google_Interview_Prep_Notes.pdf");
+                DocumentChunk patternsChunk = buildChunk(
+                        601L, doc, 0, 4, 5,
+                        "1. Sliding Window Pattern: High frequency Google interview pattern for contiguous subarray and substring problems. Runs in O(n) time instead of O(n^2).\n" +
+                        "2. Graph BFS & Shortest Path: Critical Google interview pattern for grid traversal and unweighted shortest path in O(V + E).\n" +
+                        "3. Bit Manipulation: Useful occasional trick for parity checks.\n" +
+                        "4. Reservoir Sampling: Niche streaming algorithm."
+                );
+
+                when(documentChunkRepository.findByUserAndKeyword(eq(testUser), anyString(), any(Pageable.class)))
+                        .thenReturn(List.of(patternsChunk));
+
+                AiTwinChatService serviceWith403 = createServiceWithSender(req -> jsonResponse(403, """
+                        {"error":{"code":403,"status":"PERMISSION_DENIED","message":"Requests from referer <empty> are blocked."}}
+                        """));
+                ReflectionTestUtils.setField(serviceWith403, "geminiApiKey", "AIzaDummySecretKey9999999999999999");
+
+                AiTwinChatDtos.ChatMessageResponse res = serviceWith403.processMessage(
+                        testUser,
+                        new AiTwinChatDtos.ChatMessageRequest("Give me 2 most important patterns for Google interview from notes", null, null)
+                );
+
+                assertEquals("PROVIDER_UNAVAILABLE", res.groundingMode());
+                assertNotNull(res.providerNotice());
+                assertTrue(res.providerNotice().contains("HTTP 403"));
+                assertTrue(res.providerNotice().contains("referrer restrictions"));
+                assertFalse(res.providerNotice().contains("AIzaDummySecretKey"), "Must never leak API key in providerNotice");
+                assertFalse(res.response().contains("AIzaDummySecretKey"), "Must never leak API key in response");
+
+                // Verify response returns 2 ranked patterns from the PDF and cites pages cleanly
+                assertTrue(res.response().contains("1. **Sliding Window Pattern**"));
+                assertTrue(res.response().contains("2. **Graph BFS & Shortest Path**"));
+                assertFalse(res.response().contains("3. **Bit Manipulation**"), "Must respect requested count of 2 items");
+                assertTrue(res.response().contains("Google_Interview_Prep_Notes.pdf"));
+                assertTrue(res.response().contains("4-5"));
+
+                // Must NOT repeat the question as a Concept Overview or dump generic template
+                assertFalse(res.response().contains("Concept Overview:"));
+                assertFalse(res.response().contains("Fundamental Definition"));
+                assertFalse(res.response().contains("Practical Implementation"));
+                assertEquals(1, res.documentCitations().size());
+        }
+
+        @Test
+        @DisplayName("4 & 8. Missing note content + HTTP 403 must communicate absence honestly and never invent citations or generic boilerplate")
+        void rag_missingNotesWithHttp403_neverFabricatesCitationsOrGenericTemplate() {
+                LearningProfile profile = new LearningProfile(testUser);
+                when(profileRepository.findByUser(testUser)).thenReturn(Optional.of(profile));
+                when(documentChunkRepository.findByUserAndKeyword(eq(testUser), anyString(), any(Pageable.class)))
+                        .thenReturn(List.of());
+
+                AiTwinChatService serviceWith403 = createServiceWithSender(req -> jsonResponse(403, """
+                        {"error":{"code":403,"status":"PERMISSION_DENIED","message":"API key invalid or restricted."}}
+                        """));
+                ReflectionTestUtils.setField(serviceWith403, "geminiApiKey", "AIzaDummySecretKey1111111111111111");
+
+                AiTwinChatDtos.ChatMessageResponse res = serviceWith403.processMessage(
+                        testUser,
+                        new AiTwinChatDtos.ChatMessageRequest("Explain quantum teleportation protocols from my notes", null, null)
+                );
+
+                assertEquals("PROVIDER_UNAVAILABLE", res.groundingMode());
+                assertTrue(res.documentCitations().isEmpty(), "Must never invent citations when notes lack the answer");
+                assertNotNull(res.providerNotice());
+                assertTrue(res.providerNotice().contains("HTTP 403"));
+                assertTrue(res.providerNotice().contains("No matching uploaded notes"),
+                        "Notice must not claim showing grounded fallback when no matching notes exist");
+                assertTrue(res.response().contains("couldn't find any documents covering this topic"));
+                assertFalse(res.response().contains("Concept Overview:"));
+                assertFalse(res.response().contains("Fundamental Definition"));
+                assertFalse(res.response().contains("Verified Course Material Sources"));
+        }
+
+        @Test
+        @DisplayName("5. Irrelevant retrieved chunks are filtered out by relevance gate and excluded from citations")
+        void rag_irrelevantRetrievedChunks_rejectedByRelevanceGate() {
+                LearningProfile profile = new LearningProfile(testUser);
+                when(profileRepository.findByUser(testUser)).thenReturn(Optional.of(profile));
+
+                Document irrelevantDoc = buildDoc(70L, "Cooking_Club_Minutes.pdf");
+                DocumentChunk noiseChunk = buildChunk(
+                        701L, irrelevantDoc, 0, 2, 2,
+                        "Minutes from Tuesday interview club scheduling pizza and bake sale logistics."
+                );
+
+                when(documentChunkRepository.findByUserAndKeyword(eq(testUser), anyString(), any(Pageable.class)))
+                        .thenReturn(List.of(noiseChunk));
+
+                AiTwinChatDtos.ChatMessageResponse res = chatService.processMessage(
+                        testUser,
+                        new AiTwinChatDtos.ChatMessageRequest("Give me 2 Kubernetes ingress patterns for my interview from notes", null, null)
+                );
+
+                assertTrue(res.documentCitations().isEmpty(), "Chunk matching only 'interview' while missing 'kubernetes'/'ingress'/'patterns' must be rejected");
+                assertFalse(res.response().contains("Cooking_Club_Minutes.pdf"));
+                assertEquals("INSUFFICIENT_CONTEXT", res.groundingMode());
+        }
+
+        @Test
+        @DisplayName("7. Gemini timeout and HTTP 503 surface clear notices and safely fall back to verified notes")
+        void rag_geminiTimeoutAnd503_surfaceClearNoticesWithVerifiedFallback() {
+                LearningProfile profile = new LearningProfile(testUser);
+                when(profileRepository.findByUser(testUser)).thenReturn(Optional.of(profile));
+
+                Document doc = buildDoc(80L, "OS_Concurrency.pdf");
+                DocumentChunk chunk = buildChunk(
+                        801L, doc, 0, 9, 10,
+                        "- Mutex Lock: Ensures mutual exclusion for critical sections.\n- Semaphore: Coordinates signaling across threads."
+                );
+                when(documentChunkRepository.findByUserAndKeyword(eq(testUser), anyString(), any(Pageable.class)))
+                        .thenReturn(List.of(chunk));
+
+                AiTwinChatService timeoutService = createServiceWithSender(req -> {
+                        throw new HttpTimeoutException("Gemini read timed out");
+                });
+                ReflectionTestUtils.setField(timeoutService, "geminiApiKey", "AIzaDummyTimeoutKey123456789012");
+
+                AiTwinChatDtos.ChatMessageResponse timeoutRes = timeoutService.processMessage(
+                        testUser,
+                        new AiTwinChatDtos.ChatMessageRequest("Give me 2 concurrency mechanisms from my notes", null, null)
+                );
+                assertEquals("PROVIDER_UNAVAILABLE", timeoutRes.groundingMode());
+                assertTrue(timeoutRes.providerNotice().contains("timed out"));
+                assertTrue(timeoutRes.providerNotice().contains("grounded fallback"));
+                assertTrue(timeoutRes.response().contains("Mutex Lock"));
+                assertTrue(timeoutRes.response().contains("Semaphore"));
+                assertEquals(1, timeoutRes.documentCitations().size());
+
+                AiTwinChatService unavailableService = createServiceWithSender(req -> jsonResponse(503, "{\"error\":{\"message\":\"Backend overloaded\"}}"));
+                ReflectionTestUtils.setField(unavailableService, "geminiApiKey", "AIzaDummy503Key123456789012345");
+
+                AiTwinChatDtos.ChatMessageResponse downRes = unavailableService.processMessage(
+                        testUser,
+                        new AiTwinChatDtos.ChatMessageRequest("Compare mutex and semaphore from notes", null, null)
+                );
+                assertEquals("PROVIDER_UNAVAILABLE", downRes.groundingMode());
+                assertTrue(downRes.providerNotice().contains("HTTP 503"));
+                assertTrue(downRes.response().contains("OS_Concurrency.pdf"));
+        }
+
+        @Test
+        @DisplayName("9. Multi-document query ranks and cites both relevant uploaded PDFs")
+        void rag_multipleDocuments_diversifiesAndCitesBothSources() {
+                LearningProfile profile = new LearningProfile(testUser);
+                when(profileRepository.findByUser(testUser)).thenReturn(Optional.of(profile));
+
+                Document doc1 = buildDoc(91L, "Graph_Algorithms.pdf");
+                DocumentChunk chunk1 = buildChunk(911L, doc1, 0, 6, 7,
+                        "1. Topological Sort Pattern: Essential Google graph pattern for DAG dependency ordering in O(V+E).");
+
+                Document doc2 = buildDoc(92L, "Dynamic_Programming_Notes.pdf");
+                DocumentChunk chunk2 = buildChunk(921L, doc2, 0, 11, 12,
+                        "1. State Compression DP Pattern: Top dynamic programming pattern for optimization interview questions.");
+
+                when(documentChunkRepository.findByUserAndKeyword(eq(testUser), anyString(), any(Pageable.class)))
+                        .thenReturn(List.of(chunk1, chunk2));
+
+                AiTwinChatDtos.ChatMessageResponse res = chatService.processMessage(
+                        testUser,
+                        new AiTwinChatDtos.ChatMessageRequest("Give me 2 most important algorithm patterns from notes", null, null)
+                );
+
+                assertEquals(2, res.documentCitations().size());
+                List<String> citedTitles = res.documentCitations().stream()
+                        .map(AiTwinChatDtos.DocumentCitationItem::documentTitle)
+                        .toList();
+                assertTrue(citedTitles.contains("Graph_Algorithms.pdf"));
+                assertTrue(citedTitles.contains("Dynamic_Programming_Notes.pdf"));
+                assertTrue(res.response().contains("Topological Sort Pattern"));
+                assertTrue(res.response().contains("State Compression DP Pattern"));
+        }
+
+        @Test
+        @DisplayName("10. Differently worded question retrieves relevant document via synonym/recent-pool matching")
+        void rag_differentlyWordedQuery_retrievesViaSynonymAndRecentFallback() {
+                LearningProfile profile = new LearningProfile(testUser);
+                when(profileRepository.findByUser(testUser)).thenReturn(Optional.of(profile));
+
+                Document doc = buildDoc(95L, "Interview_Coding_Techniques.pdf");
+                DocumentChunk chunk = buildChunk(
+                        951L, doc, 0, 2, 2,
+                        "- Sliding Window Technique: Optimizes contiguous subarray problems to O(n) runtime complexity without nested loops."
+                );
+
+                when(documentChunkRepository.findByUserAndKeyword(eq(testUser), anyString(), any(Pageable.class)))
+                        .thenReturn(List.of());
+                when(documentChunkRepository.findRecentByUser(eq(testUser), any(Pageable.class)))
+                        .thenReturn(List.of(chunk));
+
+                AiTwinChatDtos.ChatMessageResponse res = chatService.processMessage(
+                        testUser,
+                        new AiTwinChatDtos.ChatMessageRequest("Which coding pattern improves runtime for subarray questions in my notes?", null, null)
+                );
+
+                assertFalse(res.documentCitations().isEmpty());
+                assertEquals("Interview_Coding_Techniques.pdf", res.documentCitations().get(0).documentTitle());
+                assertTrue(res.response().contains("Sliding Window Technique"));
+        }
+
+        private AiTwinChatService createServiceWithSender(AiTwinChatService.GeminiRequestSender sender) {
+                return new AiTwinChatService(
+                        memoryService, preferenceRepository, profileRepository,
+                        knowledgeItemRepository, interactionLogRepository, new ObjectMapper(),
+                        documentChunkRepository, sender
+                );
+        }
+
+        private static Document buildDoc(Long id, String filename) {
+                Document d = new Document();
+                d.setId(id);
+                d.setOriginalFilename(filename);
+                return d;
+        }
+
+        private static DocumentChunk buildChunk(Long id, Document doc, int idx, int startPage, int endPage, String text) {
+                DocumentChunk c = new DocumentChunk();
+                c.setId(id);
+                c.setDocument(doc);
+                c.setChunkIndex(idx);
+                c.setStartPage(startPage);
+                c.setEndPage(endPage);
+                c.setChunkText(text);
+                return c;
+        }
+
+        private static HttpResponse<String> jsonResponse(int statusCode, String body) {
+                return new HttpResponse<>() {
+                        @Override public int statusCode() { return statusCode; }
+                        @Override public HttpRequest request() { return null; }
+                        @Override public Optional<HttpResponse<String>> previousResponse() { return Optional.empty(); }
+                        @Override public HttpHeaders headers() { return HttpHeaders.of(Map.of(), (k, v) -> true); }
+                        @Override public String body() { return body; }
+                        @Override public Optional<SSLSession> sslSession() { return Optional.empty(); }
+                        @Override public URI uri() { return URI.create("https://generativelanguage.googleapis.com"); }
+                        @Override public HttpClient.Version version() { return HttpClient.Version.HTTP_1_1; }
+                };
         }
 }

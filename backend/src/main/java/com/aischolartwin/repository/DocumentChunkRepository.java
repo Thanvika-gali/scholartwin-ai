@@ -23,11 +23,14 @@ public interface DocumentChunkRepository extends JpaRepository<DocumentChunk, Lo
 
     void deleteByDocument(Document document);
 
-    @Query("SELECT c FROM DocumentChunk c WHERE c.document.user = :user AND c.chunkText LIKE CONCAT('%', :keyword, '%') ORDER BY c.id ASC")
+    @Query("SELECT c FROM DocumentChunk c WHERE c.document.user = :user AND LOWER(c.chunkText) LIKE LOWER(CONCAT('%', :keyword, '%')) ORDER BY c.id ASC")
     List<DocumentChunk> findByUserAndKeyword(@Param("user") User user, @Param("keyword") String keyword, Pageable pageable);
 
-    @Query("SELECT c FROM DocumentChunk c WHERE c.document.id = :documentId AND c.document.user = :user AND c.chunkText LIKE CONCAT('%', :keyword, '%') ORDER BY c.chunkIndex ASC")
+    @Query("SELECT c FROM DocumentChunk c WHERE c.document.id = :documentId AND c.document.user = :user AND LOWER(c.chunkText) LIKE LOWER(CONCAT('%', :keyword, '%')) ORDER BY c.chunkIndex ASC")
     List<DocumentChunk> findByDocumentIdAndUserAndKeyword(@Param("documentId") Long documentId, @Param("user") User user, @Param("keyword") String keyword, Pageable pageable);
+
+    @Query("SELECT c FROM DocumentChunk c WHERE c.document.user = :user ORDER BY c.document.updatedAt DESC, c.chunkIndex ASC")
+    List<DocumentChunk> findRecentByUser(@Param("user") User user, Pageable pageable);
 }
 
 

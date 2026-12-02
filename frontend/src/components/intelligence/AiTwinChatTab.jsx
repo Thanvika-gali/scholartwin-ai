@@ -32,7 +32,9 @@ export default function AiTwinChatTab({
   ];
 
   const scrollToBottom = () => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    if (typeof messagesEndRef.current?.scrollIntoView === 'function') {
+      messagesEndRef.current.scrollIntoView({ behavior: 'smooth' });
+    }
   };
 
   useEffect(() => {
@@ -180,7 +182,14 @@ export default function AiTwinChatTab({
                   {isUser ? (
                     <div className="whitespace-pre-wrap">{msg.message}</div>
                   ) : (
-                    <MarkdownRenderer content={msg.message} />
+                    <>
+                      {msg.providerNotice && (
+                        <div className="mb-2.5 px-2.5 py-1.5 rounded-lg bg-status-warning-bg/70 border border-status-warning/30 text-[11px] text-status-warning">
+                          {msg.providerNotice}
+                        </div>
+                      )}
+                      <MarkdownRenderer content={msg.message} />
+                    </>
                   )}
 
                   {/* Sources / Citations */}
@@ -190,8 +199,10 @@ export default function AiTwinChatTab({
                         <span
                           key={sIdx}
                           className="text-[10px] px-2 py-0.5 rounded-md bg-bg-surface text-brand-teal font-semibold border border-brand-teal/30"
+                          title={src.excerpt}
                         >
                           📄 {src.documentTitle || src}
+                          {src.startPage ? ` (p. ${src.startPage}${src.endPage && src.endPage !== src.startPage ? `-${src.endPage}` : ''})` : ''}
                         </span>
                       ))}
                     </div>

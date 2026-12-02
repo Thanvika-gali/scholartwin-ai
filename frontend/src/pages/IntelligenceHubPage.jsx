@@ -379,15 +379,21 @@ export default function IntelligenceHubPage() {
       const response = await sendChatMessageApi({
         prompt: msgText,
         includeGrounding,
-        model: 'gemini-1.5-flash',
+        model: 'gemini-2.5-flash',
       });
 
       const assistantMsg = {
         id: Date.now() + 1,
         sender: 'ASSISTANT',
-        message: response.reply,
+        message: response.reply || response.response || 'I processed your request.',
+        groundingMode: response.groundingMode || null,
+        providerNotice:
+          response.providerNotice ||
+          (response.groundingMode === 'PROVIDER_UNAVAILABLE'
+            ? 'Live Gemini AI was temporarily unavailable. Showing grounded fallback response.'
+            : null),
         groundedMemories: response.groundedMemories || [],
-        sources: response.sources || [],
+        citations: response.documentCitations || response.citations || [],
         createdAt: new Date().toISOString(),
       };
       setChatHistory((prev) => [...prev, assistantMsg]);

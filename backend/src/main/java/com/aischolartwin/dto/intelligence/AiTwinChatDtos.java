@@ -11,20 +11,29 @@ public class AiTwinChatDtos {
             String prompt,
             String conversationTopic,
             List<MemoryCategory> includeContextCategories,
-            Long documentId
+            Long documentId,
+            Boolean includeGrounding
     ) {
         public ChatMessageRequest(String message, String conversationTopic, List<MemoryCategory> includeContextCategories) {
-            this(message, null, conversationTopic, includeContextCategories, null);
+            this(message, null, conversationTopic, includeContextCategories, null, Boolean.TRUE);
         }
 
         public ChatMessageRequest(String message, String prompt, String conversationTopic, List<MemoryCategory> includeContextCategories) {
-            this(message, prompt, conversationTopic, includeContextCategories, null);
+            this(message, prompt, conversationTopic, includeContextCategories, null, Boolean.TRUE);
+        }
+
+        public ChatMessageRequest(String message, String prompt, String conversationTopic, List<MemoryCategory> includeContextCategories, Long documentId) {
+            this(message, prompt, conversationTopic, includeContextCategories, documentId, Boolean.TRUE);
         }
 
         public String effectiveMessage() {
             if (message != null && !message.isBlank()) return message.trim();
             if (prompt != null && !prompt.isBlank()) return prompt.trim();
             return "";
+        }
+
+        public boolean isGroundingEnabled() {
+            return includeGrounding == null || Boolean.TRUE.equals(includeGrounding);
         }
     }
 

@@ -43,6 +43,7 @@ vi.mock('../services/api', async (importOriginal) => {
 import Sidebar from './Sidebar';
 import AddEditActionModal from './career/AddEditActionModal';
 import KnowledgeHubPage from '../pages/KnowledgeHubPage';
+import AiTwinChatTab from './intelligence/AiTwinChatTab';
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -201,5 +202,41 @@ describe('QA Regression UI Components', () => {
     await flushEffects();
     expect(container.textContent).toContain('Search service unavailable');
     expect(container.textContent).not.toContain('No academic resources found');
+  });
+
+  it('AiTwinChatTab renders providerNotice warning and document page citations clearly', async () => {
+    await act(async () => {
+      root.render(
+        <AiTwinChatTab
+          chatHistory={[
+            {
+              id: 'u-1',
+              sender: 'USER',
+              message: 'Give me 2 most important patterns for Google interview from notes',
+            },
+            {
+              id: 'a-1',
+              sender: 'ASSISTANT',
+              providerNotice: 'Live Gemini AI authentication failed (HTTP 403). Showing grounded fallback output.',
+              message: '1. **Sliding Window** ([DSA_Notes.pdf, pp. 4-5])',
+              citations: [
+                {
+                  documentTitle: 'DSA_Notes.pdf',
+                  startPage: 4,
+                  endPage: 5,
+                  excerpt: 'Sliding Window optimizes subarray scans.',
+                },
+              ],
+            },
+          ]}
+          isLoading={false}
+          onSendMessage={vi.fn()}
+          onClearHistory={vi.fn()}
+        />
+      );
+    });
+
+    expect(container.textContent).toContain('Live Gemini AI authentication failed (HTTP 403)');
+    expect(container.textContent).toContain('DSA_Notes.pdf (p. 4-5)');
   });
 });
