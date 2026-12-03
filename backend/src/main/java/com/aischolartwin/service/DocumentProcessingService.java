@@ -9,15 +9,19 @@ import com.aischolartwin.repository.DocumentRepository;
 import com.aischolartwin.service.extraction.*;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.io.File;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Supplier;
 
 @Service
 public class DocumentProcessingService {
@@ -32,6 +36,12 @@ public class DocumentProcessingService {
     private final OcrService ocrService;
     private final TextPreprocessingService preprocessingService;
     private final ChunkingService chunkingService;
+    private PlatformTransactionManager transactionManager;
+
+    @Autowired(required = false)
+    public void setTransactionManager(PlatformTransactionManager transactionManager) {
+        this.transactionManager = transactionManager;
+    }
 
     public DocumentProcessingService(
             DocumentRepository documentRepository,
@@ -53,21 +63,31 @@ public class DocumentProcessingService {
         this.chunkingService = chunkingService;
     }
 
-    @Transactional
-    public Document processDocument(Long documentId) {
-        Document document = documentRepository.findById(documentId)
-                .orElseThrow(() -> new IllegalArgumentException("Document not found: " + documentId));
+    private <T> T executeInTransaction(Supplier<T> work) {
+        if (transactionManager != null) {
+            return new TransactionTemplate(transactionManager).execute(status -> work.get());
+        }
+        return work.get();
+    }
 
-        document.setStatus(DocumentStatus.PROCESSING);
-        document.setErrorMessage(null);
-        document = documentRepository.save(document);
+    private record ProcessingTarget(String storagePath, DocumentFormat format) {}
+
+    public Document processDocument(Long documentId) {
+        ProcessingTarget target = executeInTransaction(() -> {
+            Document doc = documentRepository.findById(documentId)
+                    .orElseThrow(() -> new IllegalArgumentException("Document not found: " + documentId));
+            doc.setStatus(DocumentStatus.PROCESSING);
+            doc.setErrorMessage(null);
+            documentRepository.save(doc);
+            return new ProcessingTarget(doc.getStoragePath(), doc.getFormat());
+        });
 
         try {
-            Path filePath = storageService.resolve(document.getStoragePath());
+            Path filePath = storageService.resolve(target.storagePath());
             File file = filePath.toFile();
 
             ExtractionResult extractionResult;
-            if (document.getFormat() == DocumentFormat.PDF) {
+            if (target.format() == DocumentFormat.PDF) {
                 extractionResult = pdfExtractionService.extract(file);
 
                 // Determine if OCR is required/needed
@@ -75,7 +95,7 @@ public class DocumentProcessingService {
 
                 if (hasLowTextPages || extractionResult.isOcrRequired()) {
                     if (ocrService.isAvailable()) {
-                        log.info("Running OCR for scanned/low-text PDF document ID {}", document.getId());
+                        log.info("Running OCR for scanned/low-text PDF document ID {}", documentId);
                         boolean anyOcrApplied = false;
                         int ocrPageCount = 0;
                         int maxOcrPages = extractionResult.getTotalCharacters() == 0 ? 10 : 5;
@@ -83,7 +103,7 @@ public class DocumentProcessingService {
                         for (ExtractedPage page : extractionResult.getPages()) {
                             if (page.isLowText()) {
                                 if (ocrPageCount >= maxOcrPages) {
-                                    log.info("Reached maximum OCR page evaluation limit ({}) for document ID {}", maxOcrPages, document.getId());
+                                    log.info("Reached maximum OCR page evaluation limit ({}) for document ID {}", maxOcrPages, documentId);
                                     break;
                                 }
                                 ocrPageCount++;
@@ -94,10 +114,10 @@ public class DocumentProcessingService {
                                     page.setLowText(false);
                                     anyOcrApplied = true;
                                     log.info("OCR successfully extracted {} characters for page {} of document ID {}",
-                                            ocrText.length(), page.getPageNumber(), document.getId());
+                                            ocrText.length(), page.getPageNumber(), documentId);
                                 } else {
                                     log.warn("OCR produced empty output for page {} of document ID {}",
-                                            page.getPageNumber(), document.getId());
+                                            page.getPageNumber(), documentId);
                                 }
                             }
                         }
@@ -110,7 +130,7 @@ public class DocumentProcessingService {
                         boolean remainingLowText = extractionResult.getPages().stream().anyMatch(p -> p.isLowText() || p.getText() == null || p.getText().isBlank());
                         extractionResult.setOcrRequired(remainingLowText);
                     } else {
-                        log.info("OCR is required for document ID {} but Tesseract is not available.", document.getId());
+                        log.info("OCR is required for document ID {} but Tesseract is not available.", documentId);
                         extractionResult.setOcrRequired(true);
                         extractionResult.setOcrUsed(false);
                     }
@@ -118,15 +138,15 @@ public class DocumentProcessingService {
                     extractionResult.setOcrRequired(false);
                     extractionResult.setOcrUsed(false);
                 }
-            } else if (document.getFormat() == DocumentFormat.DOCX) {
+            } else if (target.format() == DocumentFormat.DOCX) {
                 extractionResult = docxExtractionService.extract(file);
                 extractionResult.setOcrRequired(false);
                 extractionResult.setOcrUsed(false);
             } else {
-                throw new UnsupportedOperationException("Unsupported document format: " + document.getFormat());
+                throw new UnsupportedOperationException("Unsupported document format: " + target.format());
             }
 
-            // Preprocess extracted text page by page
+            // Preprocess extracted text page by page outside DB transaction
             List<ExtractedPage> preprocessedPages = new ArrayList<>();
             int totalCharacters = 0;
             for (ExtractedPage page : extractionResult.getPages()) {
@@ -136,51 +156,70 @@ public class DocumentProcessingService {
                 totalCharacters += cleaned.length();
             }
 
+            final int finalTotalChars = totalCharacters;
+            final boolean finalOcrUsed = extractionResult.isOcrUsed();
+            final boolean finalOcrRequired = extractionResult.isOcrRequired();
+            final int finalPageCount = extractionResult.getTotalPages();
+
             // Check if any readable content exists
-            if (totalCharacters == 0) {
-                document.setStatus(DocumentStatus.FAILED);
-                document.setOcrRequired(extractionResult.isOcrRequired());
-                document.setOcrUsed(extractionResult.isOcrUsed());
-                document.setErrorMessage("No readable text could be extracted from this document (OCR may be required if this is an image-only scan).");
-                return documentRepository.save(document);
+            if (finalTotalChars == 0) {
+                return executeInTransaction(() -> {
+                    Document document = documentRepository.findById(documentId)
+                            .orElseThrow(() -> new IllegalArgumentException("Document not found: " + documentId));
+                    document.setStatus(DocumentStatus.FAILED);
+                    document.setOcrRequired(finalOcrRequired);
+                    document.setOcrUsed(finalOcrUsed);
+                    document.setErrorMessage("No readable text could be extracted from this document (OCR may be required if this is an image-only scan).");
+                    return documentRepository.save(document);
+                });
             }
 
-            // Clean any old chunks if retrying
-            chunkRepository.deleteByDocument(document);
-
-            // Generate sequential, paragraph-aware chunks
+            // Generate sequential, paragraph-aware chunks outside DB transaction
             List<GeneratedChunk> generatedChunks = chunkingService.chunkPages(preprocessedPages);
-            List<DocumentChunk> entityChunks = new ArrayList<>();
-            for (GeneratedChunk gc : generatedChunks) {
-                DocumentChunk chunk = new DocumentChunk(
-                        document,
-                        gc.getChunkIndex(),
-                        gc.getText(),
-                        gc.getStartPage(),
-                        gc.getEndPage(),
-                        gc.getCharacterCount()
-                );
-                entityChunks.add(chunk);
-            }
-            chunkRepository.saveAll(entityChunks);
 
-            // Update document metrics and completion status
-            document.setPageCount(extractionResult.getTotalPages());
-            document.setCharacterCount(totalCharacters);
-            document.setChunkCount(entityChunks.size());
-            document.setOcrUsed(extractionResult.isOcrUsed());
-            document.setOcrRequired(extractionResult.isOcrRequired());
-            document.setStatus(DocumentStatus.COMPLETED);
-            document.setCompletedAt(Instant.now());
-            document.setErrorMessage(null);
+            return executeInTransaction(() -> {
+                Document document = documentRepository.findById(documentId)
+                        .orElseThrow(() -> new IllegalArgumentException("Document not found: " + documentId));
 
-            return documentRepository.save(document);
+                // Clean any old chunks if retrying
+                chunkRepository.deleteByDocument(document);
+
+                List<DocumentChunk> entityChunks = new ArrayList<>(generatedChunks.size());
+                for (GeneratedChunk gc : generatedChunks) {
+                    entityChunks.add(new DocumentChunk(
+                            document,
+                            gc.getChunkIndex(),
+                            gc.getText(),
+                            gc.getStartPage(),
+                            gc.getEndPage(),
+                            gc.getCharacterCount()
+                    ));
+                }
+                chunkRepository.saveAll(entityChunks);
+
+                // Update document metrics and completion status
+                document.setPageCount(finalPageCount);
+                document.setCharacterCount(finalTotalChars);
+                document.setChunkCount(entityChunks.size());
+                document.setOcrUsed(finalOcrUsed);
+                document.setOcrRequired(finalOcrRequired);
+                document.setStatus(DocumentStatus.COMPLETED);
+                document.setCompletedAt(Instant.now());
+                document.setErrorMessage(null);
+
+                return documentRepository.save(document);
+            });
 
         } catch (Exception e) {
-            log.error("Failed processing document ID {}: {}", document.getId(), e.getMessage(), e);
-            document.setStatus(DocumentStatus.FAILED);
-            document.setErrorMessage(e.getMessage() != null ? e.getMessage() : "Document processing failed.");
-            return documentRepository.save(document);
+            log.error("Failed processing document ID {}: {}", documentId, e.getMessage(), e);
+            final String errMessage = e.getMessage() != null ? e.getMessage() : "Document processing failed.";
+            return executeInTransaction(() -> {
+                Document document = documentRepository.findById(documentId)
+                        .orElseThrow(() -> new IllegalArgumentException("Document not found: " + documentId));
+                document.setStatus(DocumentStatus.FAILED);
+                document.setErrorMessage(errMessage);
+                return documentRepository.save(document);
+            });
         }
     }
 

@@ -34,6 +34,7 @@ const RETRYABLE_GATEWAY_STATUSES = new Set([502, 503, 504]);
 const DEFAULT_GET_TIMEOUT_MS = 35000;
 const DEFAULT_MUTATION_TIMEOUT_MS = 60000;
 export const DEFAULT_AUTH_TIMEOUT_MS = 95000;
+export const DEFAULT_UPLOAD_TIMEOUT_MS = 300000;
 const DEFAULT_RETRY_DELAYS_MS = [1200, 2500];
 
 function delay(ms) {
@@ -41,9 +42,11 @@ function delay(ms) {
 }
 
 function buildFriendlyNetworkError(err) {
-  const error = new Error(
-    'Unable to reach the server right now. If the backend is waking up from sleep, please wait a few seconds and try again.'
-  );
+  const isOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
+  const message = isOffline
+    ? 'No internet connection detected. Please check your network and try again.'
+    : 'Unable to reach the server right now. The backend may be temporarily offline, deploying, blocked by CORS, or starting up. Please wait a few seconds and try again.';
+  const error = new Error(message);
   error.isNetworkError = true;
   error.cause = err;
   return error;
@@ -73,9 +76,9 @@ async function resilientFetch(endpoint, fetchOptions = {}, config = {}) {
 
     const timerId = timeoutMs > 0
       ? setTimeout(() => {
-          timedOut = true;
-          controller.abort();
-        }, timeoutMs)
+        timedOut = true;
+        controller.abort();
+      }, timeoutMs)
       : null;
 
     try {
@@ -549,10 +552,10 @@ export async function uploadDocumentApi(file, onProgress, options = {}) {
         }
       };
 
-      xhr.timeout = DEFAULT_MUTATION_TIMEOUT_MS;
+      xhr.timeout = DEFAULT_UPLOAD_TIMEOUT_MS;
       xhr.onabort = () => reject(new Error('Upload cancelled by user'));
       xhr.ontimeout = () => reject(new Error('Document upload timed out. Please check your connection and try again.'));
-      xhr.onerror = () => reject(new Error('Network error during file upload. If the server is waking up from sleep, please try again in a few seconds.'));
+      xhr.onerror = () => reject(buildFriendlyNetworkError(new TypeError('Failed to fetch')));
       xhr.send(formData);
     });
   }
@@ -570,7 +573,7 @@ export async function uploadDocumentApi(file, onProgress, options = {}) {
       body: formData,
       signal: options.abortSignal,
     },
-    { timeoutMs: DEFAULT_MUTATION_TIMEOUT_MS, allowRetry: false }
+    { timeoutMs: DEFAULT_UPLOAD_TIMEOUT_MS, allowRetry: false }
   );
 
   return parseJsonOrTextResponse(response, 'Upload');
@@ -638,7 +641,7 @@ export async function downloadDocumentApi(id, filename) {
     try {
       const errData = await response.json();
       errorMsg = errData.message || errorMsg;
-    } catch {}
+    } catch { }
     throw new Error(errorMsg);
   }
 
@@ -656,8 +659,11 @@ export async function downloadDocumentApi(id, filename) {
 /**
  * Retry Document Processing API
  */
-export async function retryDocumentApi(id) {
-  return await request(`/api/documents/${id}/retry`, { method: 'POST' });
+export async function retryDocumentApi(id, { async = true } = {}) {
+  return await request(`/api/documents/${id}/retry?async=${async}`, {
+    method: 'POST',
+    timeoutMs: DEFAULT_AUTH_TIMEOUT_MS,
+  });
 }
 
 /**
@@ -949,7 +955,7 @@ export async function downloadResumeApi(id, filename) {
     try {
       const errData = await response.json();
       errorMsg = errData.message || errorMsg;
-    } catch {}
+    } catch { }
     throw new Error(errorMsg);
   }
 

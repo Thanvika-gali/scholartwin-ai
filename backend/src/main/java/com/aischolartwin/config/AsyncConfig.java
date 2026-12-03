@@ -20,9 +20,11 @@ public class AsyncConfig {
 
     @Bean(name = DOCUMENT_PROCESSING_EXECUTOR)
     public Executor documentProcessingExecutor() {
+        // Process heavy document extraction/OCR sequentially (1 worker) to prevent
+        // concurrent large PDFs from exhausting the 512 MB container memory budget.
         ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
-        executor.setCorePoolSize(2);
-        executor.setMaxPoolSize(6);
+        executor.setCorePoolSize(1);
+        executor.setMaxPoolSize(1);
         executor.setQueueCapacity(50);
         executor.setThreadNamePrefix("doc-processor-");
         executor.setWaitForTasksToCompleteOnShutdown(true);

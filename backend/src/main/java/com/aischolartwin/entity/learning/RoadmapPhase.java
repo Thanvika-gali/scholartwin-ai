@@ -2,6 +2,7 @@ package com.aischolartwin.entity.learning;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
+import org.hibernate.annotations.BatchSize;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
 
@@ -41,6 +42,7 @@ public class RoadmapPhase {
 
     @OneToMany(mappedBy = "phase", cascade = CascadeType.ALL, orphanRemoval = true)
     @OrderBy("taskOrder ASC")
+    @BatchSize(size = 50)
     private List<LearningTask> tasks = new ArrayList<>();
 
     @CreationTimestamp

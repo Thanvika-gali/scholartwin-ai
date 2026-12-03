@@ -307,11 +307,26 @@ export default function LearningHubPage() {
     let ticks = 0;
     const timer = setInterval(async () => {
       ticks += 1;
-      await Promise.allSettled([reloadVaultItems(), reloadSubjects(selectedSemesterId)]);
-      if (ticks >= 24) {
-        clearInterval(timer);
+      try {
+        const res = await fetchKnowledgeResourcesApi({ size: 100 });
+        const list = res || [];
+        setVaultItems(list);
+        const stillPending = list.some(
+          (item) => item.resourceType === 'DOCUMENT' && (item.status === 'UPLOADED' || item.status === 'PROCESSING')
+        );
+        if (!stillPending || ticks >= 45) {
+          clearInterval(timer);
+          if (!stillPending) {
+            reloadSubjects(selectedSemesterId);
+          }
+        }
+      } catch (err) {
+        console.error('Failed to poll pending vault items:', err);
+        if (ticks >= 45) {
+          clearInterval(timer);
+        }
       }
-    }, 2500);
+    }, 4000);
     return () => clearInterval(timer);
   }, [hasPendingVaultDocs, selectedSemesterId]);
 

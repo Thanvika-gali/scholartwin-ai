@@ -80,4 +80,7 @@ public interface KnowledgeItemRepository extends JpaRepository<KnowledgeItem, Lo
 
     @Query("SELECT k.subjectId, COUNT(k) FROM KnowledgeItem k WHERE k.user = :user AND k.subjectId IS NOT NULL GROUP BY k.subjectId")
     List<Object[]> countGroupedBySubjectId(@Param("user") User user);
+
+    @Query("SELECT k.folderId, k.type, COUNT(k) FROM KnowledgeItem k WHERE k.user = :user AND k.folderId IS NOT NULL GROUP BY k.folderId, k.type")
+    List<Object[]> countGroupedByFolderIdAndType(@Param("user") User user);
 }

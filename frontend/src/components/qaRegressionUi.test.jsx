@@ -10,6 +10,8 @@ const apiMocks = vi.hoisted(() => ({
   fetchSuggestionsApi: vi.fn(),
   fetchKnowledgeResourcesApi: vi.fn(),
   searchKnowledgeApi: vi.fn(),
+  checkDuplicateDocumentApi: vi.fn(),
+  uploadDocumentApi: vi.fn(),
   createCareerAction: vi.fn(),
   updateCareerAction: vi.fn(),
 }));
@@ -35,6 +37,8 @@ vi.mock('../services/api', async (importOriginal) => {
     fetchSuggestionsApi: apiMocks.fetchSuggestionsApi,
     fetchKnowledgeResourcesApi: apiMocks.fetchKnowledgeResourcesApi,
     searchKnowledgeApi: apiMocks.searchKnowledgeApi,
+    checkDuplicateDocumentApi: apiMocks.checkDuplicateDocumentApi,
+    uploadDocumentApi: apiMocks.uploadDocumentApi,
     createCareerAction: apiMocks.createCareerAction,
     updateCareerAction: apiMocks.updateCareerAction,
   };
@@ -44,6 +48,7 @@ import Sidebar from './Sidebar';
 import AddEditActionModal from './career/AddEditActionModal';
 import KnowledgeHubPage from '../pages/KnowledgeHubPage';
 import AiTwinChatTab from './intelligence/AiTwinChatTab';
+import DocumentUploadModal from './DocumentUploadModal';
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -238,5 +243,55 @@ describe('QA Regression UI Components', () => {
 
     expect(container.textContent).toContain('Live Gemini AI authentication failed (HTTP 403)');
     expect(container.textContent).toContain('DSA_Notes.pdf (p. 4-5)');
+  });
+
+  it('DocumentUploadModal skips duplicate-check re-upload for large PDFs (> 5 MB) while keeping pre-flight check for small files', async () => {
+    apiMocks.fetchFoldersApi.mockResolvedValue([]);
+    apiMocks.checkDuplicateDocumentApi.mockResolvedValue({ duplicate: false });
+
+    await act(async () => {
+      root.render(
+        <DocumentUploadModal
+          isOpen={true}
+          onClose={vi.fn()}
+          onSuccess={vi.fn()}
+        />
+      );
+    });
+    await flushEffects();
+
+    const fileInput = container.querySelector('input[type="file"]');
+    expect(fileInput).not.toBeNull();
+
+    // Simulate selecting a 43.2 MB PDF without allocating 43MB buffer
+    const largePdf = new File(['%PDF-1.4\n'], 'Advanced Java Notes (1).pdf', { type: 'application/pdf' });
+    Object.defineProperty(largePdf, 'size', { value: Math.round(43.2 * 1024 * 1024) });
+
+    await act(async () => {
+      Object.defineProperty(fileInput, 'files', { value: [largePdf], configurable: true });
+      fileInput.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    await flushEffects();
+
+    expect(apiMocks.checkDuplicateDocumentApi).not.toHaveBeenCalled();
+    expect(container.textContent).toContain('Advanced Java Notes (1).pdf');
+
+    // Clear selection and select a small 1 KB file -> pre-flight duplicate check should run
+    const removeBtn = container.querySelector('button[title="Remove file"]');
+    expect(removeBtn).not.toBeNull();
+    await act(async () => {
+      removeBtn.click();
+    });
+    await flushEffects();
+
+    const smallInput = container.querySelector('input[type="file"]');
+    const smallPdf = new File(['%PDF-1.4\n'], 'small_notes.pdf', { type: 'application/pdf' });
+    await act(async () => {
+      Object.defineProperty(smallInput, 'files', { value: [smallPdf], configurable: true });
+      smallInput.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    await flushEffects();
+
+    expect(apiMocks.checkDuplicateDocumentApi).toHaveBeenCalledTimes(1);
   });
 });

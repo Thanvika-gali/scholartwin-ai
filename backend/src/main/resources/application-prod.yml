@@ -4,6 +4,10 @@
 
 server:
   port: ${PORT:8080}
+  tomcat:
+    threads:
+      max: ${TOMCAT_MAX_THREADS:40}
+      min-spare: 5
   error:
     include-message: never
     include-binding-errors: never
@@ -23,8 +27,8 @@ spring:
       validation-timeout: 5000
       keepalive-time: 240000
       initialization-fail-timeout: -1
-      maximum-pool-size: 10
-      minimum-idle: 2
+      maximum-pool-size: ${DB_POOL_MAX:8}
+      minimum-idle: ${DB_POOL_MIN_IDLE:1}
       idle-timeout: 300000
       max-lifetime: 1800000
   jpa:
@@ -41,6 +45,7 @@ spring:
     multipart:
       max-file-size: ${DOCUMENT_MAX_FILE_SIZE:100MB}
       max-request-size: ${DOCUMENT_MAX_REQUEST_SIZE:110MB}
+      file-size-threshold: 512KB
 
 db:
   host: ${DB_HOST:}

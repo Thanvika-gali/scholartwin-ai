@@ -110,5 +110,54 @@ class PdfExtractionServiceTest {
 
         assertThrows(InvalidPayloadException.class, () -> pdfExtractionService.extract(tempPdfFile));
     }
+
+    @Test
+    void extract_largeMultiPagePdf_keepsHeapGrowthBoundedAndRespectsSingleWorkerExecutor() throws IOException {
+        tempPdfFile = File.createTempFile("test_large_", ".pdf");
+
+        try (PDDocument doc = new PDDocument()) {
+            PDType1Font font = new PDType1Font(Standard14Fonts.FontName.HELVETICA);
+            for (int i = 1; i <= 50; i++) {
+                PDPage page = new PDPage();
+                doc.addPage(page);
+                try (PDPageContentStream stream = new PDPageContentStream(doc, page)) {
+                    stream.beginText();
+                    stream.setFont(font, 11);
+                    stream.newLineAtOffset(50, 720);
+                    stream.showText("Page " + i + ": Advanced Java Concurrency, Virtual Threads, Streams, and Memory Optimization Notes");
+                    stream.endText();
+                }
+            }
+            doc.save(tempPdfFile);
+        }
+
+        Runtime runtime = Runtime.getRuntime();
+        System.gc();
+        long beforeBytes = runtime.totalMemory() - runtime.freeMemory();
+
+        ExtractionResult result = pdfExtractionService.extract(tempPdfFile);
+
+        System.gc();
+        long afterBytes = runtime.totalMemory() - runtime.freeMemory();
+        long retainedDeltaMb = Math.max(0L, (afterBytes - beforeBytes) / (1024 * 1024));
+
+        assertEquals(50, result.getTotalPages());
+        assertFalse(result.isOcrRequired());
+        assertTrue(result.getPages().get(49).getText().contains("Page 50:"));
+        assertTrue(retainedDeltaMb < 40, "Expected bounded retained heap (<40 MB), saw " + retainedDeltaMb + " MB");
+
+        // Verify AsyncConfig bounds heavy background processing to a single sequential worker
+        var asyncConfig = new com.aischolartwin.config.AsyncConfig();
+        var executor = assertInstanceOf(
+                org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor.class,
+                asyncConfig.documentProcessingExecutor()
+        );
+        try {
+            assertEquals(1, executor.getCorePoolSize());
+            assertEquals(1, executor.getMaxPoolSize());
+        } finally {
+            executor.shutdown();
+        }
+    }
 }
 

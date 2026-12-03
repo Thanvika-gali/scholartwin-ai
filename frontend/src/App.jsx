@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { Suspense, lazy } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { ThemeProvider } from './context/ThemeContext';
 import { AuthProvider } from './context/AuthContext';
@@ -8,16 +8,28 @@ import ProtectedRoute from './components/ProtectedRoute';
 import PublicOnlyRoute from './components/PublicOnlyRoute';
 import AppLayout from './components/AppLayout';
 import LandingPage from './pages/LandingPage';
-import LoginPage from './pages/LoginPage';
-import RegisterPage from './pages/RegisterPage';
-import DashboardPage from './pages/DashboardPage';
-import KnowledgeHubPage from './pages/KnowledgeHubPage';
-import DsaTrackerPage from './pages/DsaTrackerPage';
-import CareerHubPage from './pages/CareerHubPage';
-import LearningHubPage from './pages/LearningHubPage';
-import IntelligenceHubPage from './pages/IntelligenceHubPage';
-import ProfilePage from './pages/ProfilePage';
-import AiTwinPage from './pages/AiTwinPage';
+
+const LoginPage = lazy(() => import('./pages/LoginPage'));
+const RegisterPage = lazy(() => import('./pages/RegisterPage'));
+const DashboardPage = lazy(() => import('./pages/DashboardPage'));
+const KnowledgeHubPage = lazy(() => import('./pages/KnowledgeHubPage'));
+const DsaTrackerPage = lazy(() => import('./pages/DsaTrackerPage'));
+const CareerHubPage = lazy(() => import('./pages/CareerHubPage'));
+const LearningHubPage = lazy(() => import('./pages/LearningHubPage'));
+const IntelligenceHubPage = lazy(() => import('./pages/IntelligenceHubPage'));
+const ProfilePage = lazy(() => import('./pages/ProfilePage'));
+const AiTwinPage = lazy(() => import('./pages/AiTwinPage'));
+
+function RouteLoader() {
+  return (
+    <div className="min-h-screen bg-bg-page flex items-center justify-center p-6">
+      <div className="flex flex-col items-center gap-3">
+        <div className="w-8 h-8 rounded-full border-2 border-brand-teal border-t-transparent animate-spin" />
+        <p className="text-xs font-medium text-text-muted">Loading workspace...</p>
+      </div>
+    </div>
+  );
+}
 
 function PublicLayout({ children }) {
   return (
@@ -34,7 +46,8 @@ export default function App() {
     <BrowserRouter>
       <ThemeProvider>
         <AuthProvider>
-          <Routes>
+          <Suspense fallback={<RouteLoader />}>
+            <Routes>
             {/* Public Landing Page */}
             <Route
               path="/"
@@ -151,7 +164,8 @@ export default function App() {
 
             {/* Fallback route */}
             <Route path="*" element={<Navigate to="/" replace />} />
-          </Routes>
+            </Routes>
+          </Suspense>
         </AuthProvider>
       </ThemeProvider>
     </BrowserRouter>

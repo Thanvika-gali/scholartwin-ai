@@ -288,11 +288,10 @@ export default function ProfilePage() {
         processingFailureAlerts,
       };
 
-      const [, , updatedUser] = await Promise.all([
-        updateAcademicPreferencesApi(academicPayload),
-        updateAiPreferencesApi(aiPayload),
-        updateNotificationPreferencesApi(notificationPayload),
-      ]);
+      // Sequential updates avoid concurrent optimistic/row lock contention on the shared user record.
+      await updateAcademicPreferencesApi(academicPayload);
+      await updateAiPreferencesApi(aiPayload);
+      const updatedUser = await updateNotificationPreferencesApi(notificationPayload);
       updateCurrentUser(updatedUser);
 
       setSuccessMessage('Your preferences and study targets have been saved.');
@@ -305,12 +304,13 @@ export default function ProfilePage() {
 
   const handleThemeChange = async (newTheme) => {
     setTheme(newTheme);
+    setErrorMessage('');
     try {
       const updated = await updateAppearanceApi(newTheme.toUpperCase());
       updateCurrentUser(updated);
       setSuccessMessage(`Theme switched to ${newTheme} mode.`);
-    } catch {
-      // theme updated locally
+    } catch (err) {
+      setErrorMessage(err.message || 'Theme changed locally, but failed to save preference to server.');
     }
   };
 

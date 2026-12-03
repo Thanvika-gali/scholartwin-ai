@@ -189,12 +189,16 @@ export default function KnowledgeHubPage() {
     const timer = setInterval(() => {
       ticks += 1;
       loadResources(true);
-      loadSidebarData();
-      if (ticks >= 24) {
+      if (ticks % 4 === 0 || ticks >= 45) {
+        loadSidebarData();
+      }
+      if (ticks >= 45) {
         clearInterval(timer);
       }
-    }, 2500);
-    return () => clearInterval(timer);
+    }, 4000);
+    return () => {
+      clearInterval(timer);
+    };
   }, [hasPendingProcessingDocs, loadResources, loadSidebarData]);
 
   // View & Folder Switch Handlers
@@ -245,7 +249,7 @@ export default function KnowledgeHubPage() {
       setFolderModalOpen(false);
       loadSidebarData();
     } catch (err) {
-      alert(err.message || 'Failed to save folder');
+      setError(err.message || 'Failed to save folder');
     }
   };
 
@@ -267,7 +271,7 @@ export default function KnowledgeHubPage() {
       loadSidebarData();
       loadResources();
     } catch (err) {
-      alert(err.message || 'Failed to delete folder');
+      setError(err.message || 'Failed to delete folder');
     }
   };
 
@@ -282,7 +286,7 @@ export default function KnowledgeHubPage() {
       setCollectionModalOpen(false);
       loadSidebarData();
     } catch (err) {
-      alert(err.message || 'Failed to create collection');
+      setError(err.message || 'Failed to create collection');
     }
   };
 
@@ -316,6 +320,7 @@ export default function KnowledgeHubPage() {
       }
     } catch (err) {
       console.error(err);
+      setError(err.message || 'Failed to update favorite status.');
     }
   };
 
@@ -330,6 +335,7 @@ export default function KnowledgeHubPage() {
       }
     } catch (err) {
       console.error(err);
+      setError(err.message || 'Failed to update pin status.');
     }
   };
 
@@ -343,6 +349,7 @@ export default function KnowledgeHubPage() {
       }
     } catch (err) {
       console.error(err);
+      setError(err.message || 'Failed to update archive status.');
     }
   };
 
@@ -353,6 +360,7 @@ export default function KnowledgeHubPage() {
       loadSidebarData();
     } catch (err) {
       console.error(err);
+      setError(err.message || 'Failed to move resource.');
     }
   };
 
@@ -378,6 +386,7 @@ export default function KnowledgeHubPage() {
       loadSidebarData();
     } catch (err) {
       console.error(err);
+      setError(err.message || 'Failed to delete resource.');
     }
   };
 
@@ -390,6 +399,7 @@ export default function KnowledgeHubPage() {
       loadSidebarData();
     } catch (err) {
       console.error(err);
+      setError(err.message || 'Failed to accept organization suggestion.');
     }
   };
 
@@ -400,6 +410,7 @@ export default function KnowledgeHubPage() {
       loadSidebarData();
     } catch (err) {
       console.error(err);
+      setError(err.message || 'Failed to dismiss organization suggestion.');
     }
   };
 

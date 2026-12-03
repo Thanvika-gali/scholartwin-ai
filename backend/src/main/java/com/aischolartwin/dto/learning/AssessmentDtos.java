@@ -93,13 +93,18 @@ public class AssessmentDtos {
             Instant createdAt
     ) {
         public static AssessmentSummaryDto fromEntity(LearningAssessment assessment) {
+            int count = assessment.getQuestions() != null ? assessment.getQuestions().size() : 0;
+            return fromEntity(assessment, count);
+        }
+
+        public static AssessmentSummaryDto fromEntity(LearningAssessment assessment, int questionCount) {
             return new AssessmentSummaryDto(
                     assessment.getId(),
                     assessment.getTitle(),
                     assessment.getTopic(),
                     assessment.getAssessmentType(),
                     assessment.getDifficulty(),
-                    assessment.getQuestions() != null ? assessment.getQuestions().size() : 0,
+                    questionCount,
                     assessment.getPassingScorePercentage(),
                     assessment.getTimeLimitMinutes(),
                     assessment.getSource(),

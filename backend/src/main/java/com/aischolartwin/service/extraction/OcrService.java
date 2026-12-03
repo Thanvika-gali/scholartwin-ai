@@ -1,6 +1,7 @@
 package com.aischolartwin.service.extraction;
 
 import org.apache.pdfbox.Loader;
+import org.apache.pdfbox.io.IOUtils;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.rendering.ImageType;
 import org.apache.pdfbox.rendering.PDFRenderer;
@@ -226,17 +227,24 @@ public class OcrService {
         }
 
         Path tempImage = null;
-        try (PDDocument document = Loader.loadPDF(pdfFile)) {
-            int zeroBasedIndex = pageNumber - 1;
-            if (zeroBasedIndex < 0 || zeroBasedIndex >= document.getNumberOfPages()) {
-                return "";
+        try {
+            // Close PDDocument and flush rendered bitmap before launching native Tesseract child process
+            // so PDFBox memory and Tesseract RSS never overlap inside the container limit.
+            try (PDDocument document = Loader.loadPDF(pdfFile, IOUtils.createTempFileOnlyStreamCache())) {
+                int zeroBasedIndex = pageNumber - 1;
+                if (zeroBasedIndex < 0 || zeroBasedIndex >= document.getNumberOfPages()) {
+                    return "";
+                }
+
+                PDFRenderer renderer = new PDFRenderer(document);
+                BufferedImage image = renderer.renderImageWithDPI(zeroBasedIndex, OCR_DPI, ImageType.GRAY);
+                try {
+                    tempImage = Files.createTempFile("ocr_page_" + pageNumber + "_", ".png");
+                    ImageIO.write(image, "PNG", tempImage.toFile());
+                } finally {
+                    image.flush();
+                }
             }
-
-            PDFRenderer renderer = new PDFRenderer(document);
-            BufferedImage image = renderer.renderImageWithDPI(zeroBasedIndex, OCR_DPI, ImageType.RGB);
-
-            tempImage = Files.createTempFile("ocr_page_" + pageNumber + "_", ".png");
-            ImageIO.write(image, "PNG", tempImage.toFile());
 
             return runTesseractOnImageFile(tempImage);
         } catch (Exception e) {
@@ -294,7 +302,8 @@ public class OcrService {
             if (resolvedTessdataDir != null && !resolvedTessdataDir.isBlank()) {
                 pb.environment().put("TESSDATA_PREFIX", resolvedTessdataDir);
             }
-            pb.redirectErrorStream(true);
+            pb.redirectOutput(ProcessBuilder.Redirect.DISCARD);
+            pb.redirectError(ProcessBuilder.Redirect.DISCARD);
 
             Process process = pb.start();
             boolean completed = process.waitFor(OCR_TIMEOUT_SECONDS, TimeUnit.SECONDS);

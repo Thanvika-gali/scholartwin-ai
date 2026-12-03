@@ -111,17 +111,20 @@ export default function DocumentUploadModal({
     setSelectedFile(file);
     setFormat(validation.format);
 
-    // Pre-flight duplicate check
-    try {
-      const dupRes = await checkDuplicateDocumentApi(file);
-      if (dupRes && dupRes.duplicate) {
-        setDuplicateWarning({
-          existingDocId: dupRes.existingDocumentId,
-          existingFilename: dupRes.existingFilename,
-        });
+    // Pre-flight duplicate check for small files only; large files (> 5 MB) are checked
+    // server-side during the main upload to avoid transferring 40+ MB over the network twice.
+    if (file.size <= 5 * 1024 * 1024) {
+      try {
+        const dupRes = await checkDuplicateDocumentApi(file);
+        if (dupRes && dupRes.duplicate) {
+          setDuplicateWarning({
+            existingDocId: dupRes.existingDocumentId,
+            existingFilename: dupRes.existingFilename,
+          });
+        }
+      } catch {
+        // Non-fatal pre-flight check
       }
-    } catch {
-      // Non-fatal pre-flight check
     }
   };
 
@@ -157,7 +160,7 @@ export default function DocumentUploadModal({
   useEffect(() => {
     if (uploadPhase !== 'PROCESSING' || !uploadedDoc?.id) return;
 
-    const MAX_POLLS = 90;
+    const MAX_POLLS = 120; // 120 * 2.5s = 5 minutes for large PDFs
     const MAX_CONSECUTIVE_ERRORS = 5;
     let pollCount = 0;
     let consecutiveErrors = 0;
@@ -183,13 +186,15 @@ export default function DocumentUploadModal({
           setError(statusRes.errorMessage || 'Document processing pipeline encountered an error.');
         } else if (pollCount >= MAX_POLLS) {
           clearInterval(pollInterval);
-          setUploadPhase('FAILED');
-          setError('Document processing is taking longer than expected. Click "Retry Processing" or close and check Study Materials shortly.');
+          if (uploadedDoc) {
+            handleSuccess(uploadedDoc);
+          }
+          onClose();
         } else {
           // Dynamic status message progression
           if (pollCount <= 2) {
             setProcessingStep('Extracting document pages and OCR text...');
-          } else if (pollCount <= 5) {
+          } else if (pollCount <= 6) {
             setProcessingStep('Analyzing content & generating study topics...');
           } else {
             setProcessingStep('Indexing semantic chunks & academic metadata...');
@@ -204,7 +209,7 @@ export default function DocumentUploadModal({
           setError(err?.message || 'Lost connection while checking document status. You can retry processing below.');
         }
       }
-    }, 1000);
+    }, 2500);
 
     return () => {
       isCancelled = true;
@@ -251,6 +256,13 @@ export default function DocumentUploadModal({
     } catch (err) {
       if (err.message && err.message.includes('cancelled')) {
         resetState();
+      } else if (err.message && err.message.toLowerCase().includes('identical content already exists')) {
+        setDuplicateWarning({
+          existingDocId: null,
+          existingFilename: selectedFile.name,
+        });
+        setUploadPhase('IDLE');
+        setError('');
       } else {
         setUploadPhase('FAILED');
         setError(err.message || 'Failed to upload document.');

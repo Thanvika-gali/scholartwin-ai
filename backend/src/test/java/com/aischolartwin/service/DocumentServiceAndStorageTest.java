@@ -111,4 +111,44 @@ class DocumentServiceAndStorageTest {
         assertEquals(99L, response.getId());
         verify(processingService).markProcessingFailed(99L, "Simulated transaction rollback");
     }
+
+    @Test
+    @DisplayName("uploadDocument deletes stored file on disk if database metadata persistence fails")
+    void uploadDocument_cleansUpStoredFileWhenDbSaveFails() {
+        byte[] pdfBytes = "%PDF-1.4\n1 0 obj\n<<>>\nendobj\n".getBytes(StandardCharsets.UTF_8);
+        MockMultipartFile file = new MockMultipartFile("file", "big-notes.pdf", "application/pdf", pdfBytes);
+
+        when(documentRepository.findByUserAndFileHash(eq(testUser), anyString())).thenReturn(List.of());
+        when(mockStorageService.store(any(), anyString())).thenReturn("orphaned-big-notes.pdf");
+        when(documentRepository.save(any(Document.class))).thenThrow(new RuntimeException("Simulated DB write failure"));
+
+        RuntimeException ex = assertThrows(
+                RuntimeException.class,
+                () -> documentService.uploadDocument(testUser, file, null, null, false, true)
+        );
+        assertEquals("Simulated DB write failure", ex.getMessage());
+        verify(mockStorageService).delete("orphaned-big-notes.pdf");
+    }
+
+    @Test
+    @DisplayName("retryProcessing dispatches asynchronously when async=true")
+    void retryProcessing_asyncDispatchesInBackground() {
+        Document failedDoc = new Document();
+        failedDoc.setId(77L);
+        failedDoc.setUser(testUser);
+        failedDoc.setOriginalFilename("failed-notes.pdf");
+        failedDoc.setFileExtension("pdf");
+        failedDoc.setFormat(DocumentFormat.PDF);
+        failedDoc.setStatus(DocumentStatus.FAILED);
+        failedDoc.setErrorMessage("Previous failure");
+
+        when(documentRepository.findByIdAndUser(77L, testUser)).thenReturn(java.util.Optional.of(failedDoc));
+        when(documentRepository.save(any(Document.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(processingService.processDocument(77L)).thenReturn(failedDoc);
+
+        DocumentResponse resp = documentService.retryProcessing(77L, testUser, true);
+        assertEquals(DocumentStatus.UPLOADED, resp.getStatus());
+        assertNull(resp.getErrorMessage());
+        verify(processingService).processDocument(77L);
+    }
 }

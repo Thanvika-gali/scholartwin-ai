@@ -6,6 +6,7 @@ import com.aischolartwin.dto.FolderRequest;
 import com.aischolartwin.dto.FolderResponse;
 import com.aischolartwin.dto.FolderTreeResponse;
 import com.aischolartwin.entity.KnowledgeFolder;
+import com.aischolartwin.entity.KnowledgeItemType;
 import com.aischolartwin.entity.User;
 import com.aischolartwin.exception.InvalidPayloadException;
 import com.aischolartwin.repository.DocumentRepository;
@@ -125,5 +126,33 @@ class KnowledgeFolderServiceTest {
         folderService.deleteFolder(user, 20L, deleteRequest);
 
         verify(folderRepository, times(1)).delete(childFolder);
+    }
+
+    @Test
+    void getFolderTree_andListFolders_usesGroupedCountQueriesWithoutPerFolderNPlusOne() {
+        when(folderRepository.findByUserOrderByNameAsc(user)).thenReturn(List.of(rootFolder, childFolder));
+        when(documentRepository.countGroupedByFolderId(user)).thenReturn(List.of(
+                new Object[]{10L, 3L},
+                new Object[]{20L, 2L}
+        ));
+        when(knowledgeItemRepository.countGroupedByFolderIdAndType(user)).thenReturn(List.of(
+                new Object[]{10L, KnowledgeItemType.NOTE, 4L},
+                new Object[]{20L, KnowledgeItemType.LINK, 1L}
+        ));
+
+        List<FolderTreeResponse> tree = folderService.getFolderTree(user);
+        List<FolderResponse> flat = folderService.listFolders(user);
+
+        assertEquals(1, tree.size());
+        assertEquals(3L, tree.get(0).documentCount());
+        assertEquals(4L, tree.get(0).noteCount());
+        assertEquals(0L, tree.get(0).linkCount());
+        assertEquals(7L, tree.get(0).totalCount());
+        assertEquals(2L, tree.get(0).children().get(0).documentCount());
+        assertEquals(1L, tree.get(0).children().get(0).linkCount());
+        assertEquals(2, flat.size());
+
+        verify(documentRepository, never()).countByUserAndFolderId(any(), anyLong());
+        verify(knowledgeItemRepository, never()).findByUserAndFolderIdOrderByUpdatedAtDesc(any(), anyLong());
     }
 }

@@ -2,6 +2,7 @@ package com.aischolartwin.entity.learning;
 
 import com.aischolartwin.entity.User;
 import jakarta.persistence.*;
+import org.hibernate.annotations.BatchSize;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
 
@@ -66,6 +67,7 @@ public class LearningRoadmap {
 
     @OneToMany(mappedBy = "roadmap", cascade = CascadeType.ALL, orphanRemoval = true)
     @OrderBy("phaseOrder ASC")
+    @BatchSize(size = 50)
     private List<RoadmapPhase> phases = new ArrayList<>();
 
     @CreationTimestamp

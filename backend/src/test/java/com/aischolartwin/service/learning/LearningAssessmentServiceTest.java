@@ -204,4 +204,32 @@ class LearningAssessmentServiceTest {
         assertEquals("${GEMINI_API_KEY:}", defaultProps.getProperty("gemini.api.key"));
         assertEquals("${GEMINI_MODEL:gemini-2.5-flash}", defaultProps.getProperty("gemini.model.name"));
     }
+
+    @Test
+    @DisplayName("getAssessments populates question counts from grouped query without N+1 lazy loads")
+    void getAssessments_usesGroupedQuestionCounts() {
+        LearningAssessment a1 = new LearningAssessment(
+                testUser, "OS Quiz", "Operating Systems", "Processes",
+                AssessmentType.TOPIC_QUIZ, AssessmentDifficulty.INTERMEDIATE, 70, 20, "CURATED"
+        );
+        a1.setId(51L);
+        LearningAssessment a2 = new LearningAssessment(
+                testUser, "DBMS Quiz", "DBMS", "Indexes",
+                AssessmentType.TOPIC_QUIZ, AssessmentDifficulty.BEGINNER, 70, 15, "CURATED"
+        );
+        a2.setId(52L);
+
+        when(assessmentRepository.findByUserOrderByCreatedAtDesc(testUser)).thenReturn(List.of(a1, a2));
+        when(questionRepository.countGroupedByAssessmentIdForUser(testUser)).thenReturn(List.of(
+                new Object[]{51L, 8L},
+                new Object[]{52L, 5L}
+        ));
+
+        List<AssessmentDtos.AssessmentSummaryDto> summaries = assessmentService.getAssessments(testUser);
+
+        assertEquals(2, summaries.size());
+        assertEquals(8, summaries.get(0).questionCount());
+        assertEquals(5, summaries.get(1).questionCount());
+        verify(questionRepository, times(1)).countGroupedByAssessmentIdForUser(testUser);
+    }
 }

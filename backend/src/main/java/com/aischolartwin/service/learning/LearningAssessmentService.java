@@ -9,6 +9,7 @@ import com.aischolartwin.repository.learning.AssessmentQuestionRepository;
 import com.aischolartwin.repository.learning.LearningAssessmentRepository;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.hibernate.Hibernate;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -60,7 +61,27 @@ public class LearningAssessmentService {
         } else {
             assessments = assessmentRepository.findByUserOrderByCreatedAtDesc(user);
         }
-        return assessments.stream().map(AssessmentDtos.AssessmentSummaryDto::fromEntity).toList();
+        if (assessments.isEmpty()) {
+            return List.of();
+        }
+        Map<Long, Integer> questionCounts = new HashMap<>();
+        List<Object[]> countRows = questionRepository.countGroupedByAssessmentIdForUser(user);
+        if (countRows != null) {
+            for (Object[] row : countRows) {
+                if (row != null && row.length >= 2 && row[0] instanceof Number assessmentId && row[1] instanceof Number count) {
+                    questionCounts.put(assessmentId.longValue(), count.intValue());
+                }
+            }
+        }
+        return assessments.stream()
+                .map(a -> {
+                    Integer count = questionCounts.get(a.getId());
+                    if (count == null && Hibernate.isInitialized(a.getQuestions()) && a.getQuestions() != null) {
+                        count = a.getQuestions().size();
+                    }
+                    return AssessmentDtos.AssessmentSummaryDto.fromEntity(a, count != null ? count : 0);
+                })
+                .toList();
     }
 
     @Transactional(readOnly = true)

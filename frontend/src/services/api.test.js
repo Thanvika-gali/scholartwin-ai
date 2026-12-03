@@ -17,6 +17,8 @@ import {
   moveFolderApi,
   bulkOrganizeApi,
   uploadResumeApi,
+  uploadDocumentApi,
+  DEFAULT_UPLOAD_TIMEOUT_MS,
   fetchResumeAnalysis,
   regenerateDocumentIntelligenceApi,
 } from './api';
@@ -98,12 +100,12 @@ describe('Frontend API Cold-Start Resilience & Friendly Errors', () => {
     expect(data.email).toBe('scholar@test.edu');
   });
 
-  it('translates browser Failed to fetch TypeError into a friendly message on POST without retrying', async () => {
+  it('translates browser Failed to fetch TypeError into an accurate network/outage message on POST without retrying', async () => {
     const fetchMock = vi.fn().mockRejectedValue(new TypeError('Failed to fetch'));
     vi.stubGlobal('fetch', fetchMock);
 
     await expect(sendChatMessageApi({ prompt: 'Hi' })).rejects.toThrow(
-      /Unable to reach the server right now/i
+      /Unable to reach the server right now.*offline, deploying, blocked by CORS, or starting up/i
     );
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
@@ -344,6 +346,39 @@ describe('Knowledge Hub, Career & Document API Contracts', () => {
     const prodApi = await import('./api');
     await prodApi.uploadResumeApi(fakeFile, 'Prod Resume', () => {});
     expect(xhrRecords[1].url).toBe('https://backend.scholartwin.test/api/career/resumes');
+  });
+
+  it('uploadDocumentApi configures extended upload timeout (>= 300s) for large 40MB+ PDFs and translates network failure cleanly', async () => {
+    expect(DEFAULT_UPLOAD_TIMEOUT_MS).toBeGreaterThanOrEqual(300000);
+    setStoredToken('jwt_doc_token');
+    const xhrRecords = [];
+    class MockDocXHR {
+      constructor() {
+        this.headers = {};
+        this.upload = {};
+        xhrRecords.push(this);
+      }
+      open(method, url) {
+        this.method = method;
+        this.url = url;
+      }
+      setRequestHeader(k, v) {
+        this.headers[k] = v;
+      }
+      send() {
+        this.onerror();
+      }
+    }
+    vi.stubGlobal('XMLHttpRequest', MockDocXHR);
+
+    const fakePdf = new Blob(['%PDF-1.4'], { type: 'application/pdf' });
+    await expect(
+      uploadDocumentApi(fakePdf, () => {})
+    ).rejects.toThrow(/Unable to reach the server right now.*offline, deploying, blocked by CORS, or starting up/i);
+
+    expect(xhrRecords[0].timeout).toBe(DEFAULT_UPLOAD_TIMEOUT_MS);
+    expect(xhrRecords[0].method).toBe('POST');
+    expect(xhrRecords[0].url).toBe('/api/documents');
   });
 });
 

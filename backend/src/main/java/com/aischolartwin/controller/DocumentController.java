@@ -167,10 +167,11 @@ public class DocumentController {
     @PostMapping("/{id}/retry")
     public ResponseEntity<DocumentResponse> retryProcessing(
             Authentication authentication,
-            @PathVariable Long id
+            @PathVariable Long id,
+            @RequestParam(value = "async", defaultValue = "false") boolean async
     ) {
         User user = userService.getByEmail(authentication.getName());
-        DocumentResponse response = documentService.retryProcessing(id, user);
+        DocumentResponse response = documentService.retryProcessing(id, user, async);
         return ResponseEntity.ok(response);
     }
 

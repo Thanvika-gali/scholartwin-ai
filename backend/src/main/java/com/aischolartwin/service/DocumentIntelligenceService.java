@@ -73,15 +73,23 @@ public class DocumentIntelligenceService {
             );
         }
 
+        // Bound in-memory text assembly for extractive analytics to avoid multi-MB
+        // string copies when processing large documents.
+        final int maxIntelligenceChars = 200_000;
         StringBuilder fullText = new StringBuilder();
         Map<Integer, String> pageTextMap = new TreeMap<>();
         List<String> headings = new ArrayList<>();
 
         for (DocumentChunk chunk : chunks) {
             String text = chunk.getChunkText() != null ? chunk.getChunkText() : "";
-            fullText.append(text).append("\n");
+            if (fullText.length() >= maxIntelligenceChars) {
+                break;
+            }
+            int remaining = maxIntelligenceChars - fullText.length();
+            String bounded = text.length() > remaining ? text.substring(0, remaining) : text;
+            fullText.append(bounded).append("\n");
             int page = chunk.getStartPage() > 0 ? chunk.getStartPage() : 1;
-            pageTextMap.merge(page, text, (a, b) -> a + "\n" + b);
+            pageTextMap.merge(page, bounded, (a, b) -> a + "\n" + b);
         }
 
         String contentStr = fullText.toString();

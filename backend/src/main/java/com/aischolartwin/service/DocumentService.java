@@ -131,48 +131,38 @@ public class DocumentService {
         // Store original document securely on disk with unique UUID filename
         String storagePath = storageService.store(file, extension);
 
-        Document document = new Document(
-                user,
-                originalFilename,
-                storagePath,
-                extension,
-                contentType,
-                file.getSize(),
-                format
-        );
-        document.setFolderId(folderId);
-        document.setSemesterId(semesterId);
-        document.setSubjectId(subjectId);
-        document.setTopicId(topicId);
-        document.setFileHash(fileHash);
+        Document document;
+        try {
+            document = new Document(
+                    user,
+                    originalFilename,
+                    storagePath,
+                    extension,
+                    contentType,
+                    file.getSize(),
+                    format
+            );
+            document.setFolderId(folderId);
+            document.setSemesterId(semesterId);
+            document.setSubjectId(subjectId);
+            document.setTopicId(topicId);
+            document.setFileHash(fileHash);
 
-        if (parentDocumentId != null) {
-            Document parent = findUserDocumentOrThrow(parentDocumentId, user);
-            document.setParentDocumentId(parent.getId());
-            document.setVersionNumber(parent.getVersionNumber() + 1);
+            if (parentDocumentId != null) {
+                Document parent = findUserDocumentOrThrow(parentDocumentId, user);
+                document.setParentDocumentId(parent.getId());
+                document.setVersionNumber(parent.getVersionNumber() + 1);
+            }
+
+            document = documentRepository.save(document);
+        } catch (RuntimeException ex) {
+            // Clean up stored file if database metadata persistence fails
+            storageService.delete(storagePath);
+            throw ex;
         }
 
-        document = documentRepository.save(document);
-
         if (Boolean.TRUE.equals(async)) {
-            final Long docId = document.getId();
-            final User docUser = user;
-            final String filenameForIntel = originalFilename;
-            final String extForIntel = extension;
-            final Long targetFolderId = folderId;
-
-            Runnable backgroundTask = () -> runBackgroundProcessing(docId, docUser, filenameForIntel, extForIntel, targetFolderId);
-
-            if (TransactionSynchronizationManager.isActualTransactionActive()) {
-                TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-                    @Override
-                    public void afterCommit() {
-                        documentProcessingExecutor.execute(backgroundTask);
-                    }
-                });
-            } else {
-                documentProcessingExecutor.execute(backgroundTask);
-            }
+            dispatchAsyncProcessing(document, user);
 
             log.info("Document ID {} uploaded and saved. Processing dispatched asynchronously in background.", document.getId());
             return DocumentResponse.fromEntity(document);
@@ -204,6 +194,26 @@ public class DocumentService {
         }
 
         return DocumentResponse.fromEntity(document);
+    }
+
+    private void dispatchAsyncProcessing(Document document, User user) {
+        final Long docId = document.getId();
+        final String filenameForIntel = document.getOriginalFilename();
+        final String extForIntel = document.getFileExtension();
+        final Long targetFolderId = document.getFolderId();
+
+        Runnable backgroundTask = () -> runBackgroundProcessing(docId, user, filenameForIntel, extForIntel, targetFolderId);
+
+        if (TransactionSynchronizationManager.isActualTransactionActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    documentProcessingExecutor.execute(backgroundTask);
+                }
+            });
+        } else {
+            documentProcessingExecutor.execute(backgroundTask);
+        }
     }
 
     private void runBackgroundProcessing(Long documentId, User user, String originalFilename, String fileExtension, Long folderId) {
@@ -344,9 +354,23 @@ public class DocumentService {
 
     @Transactional
     public DocumentResponse retryProcessing(Long id, User user) {
+        return retryProcessing(id, user, false);
+    }
+
+    @Transactional
+    public DocumentResponse retryProcessing(Long id, User user, boolean async) {
         Document document = findUserDocumentOrThrow(id, user);
         if (document.getStatus() == DocumentStatus.PROCESSING) {
             throw new InvalidPayloadException("Document is already actively being processed.");
+        }
+
+        if (async) {
+            document.setStatus(DocumentStatus.UPLOADED);
+            document.setErrorMessage(null);
+            document = documentRepository.save(document);
+            dispatchAsyncProcessing(document, user);
+            log.info("Document ID {} retry dispatched asynchronously in background.", document.getId());
+            return DocumentResponse.fromEntity(document);
         }
 
         document = processingService.processDocument(document.getId());

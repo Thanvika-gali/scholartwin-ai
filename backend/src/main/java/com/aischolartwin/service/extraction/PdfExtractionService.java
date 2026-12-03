@@ -2,6 +2,7 @@ package com.aischolartwin.service.extraction;
 
 import com.aischolartwin.exception.InvalidPayloadException;
 import org.apache.pdfbox.Loader;
+import org.apache.pdfbox.io.IOUtils;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.text.PDFTextStripper;
 import org.slf4j.Logger;
@@ -31,7 +32,7 @@ public class PdfExtractionService {
             throw new InvalidPayloadException("PDF file does not exist or is empty.");
         }
 
-        try (PDDocument document = Loader.loadPDF(pdfFile)) {
+        try (PDDocument document = Loader.loadPDF(pdfFile, IOUtils.createTempFileOnlyStreamCache())) {
             if (document.isEncrypted()) {
                 throw new InvalidPayloadException("The uploaded PDF is password-protected or encrypted. Please upload an unencrypted document.");
             }

@@ -43,12 +43,16 @@ public class KnowledgeFolderService {
     @Transactional(readOnly = true)
     public List<FolderResponse> listFolders(User user) {
         List<KnowledgeFolder> all = folderRepository.findByUserOrderByNameAsc(user);
-        return all.stream().map(f -> toFolderResponse(user, f)).collect(Collectors.toList());
+        FolderCountIndex counts = buildFolderCountIndex(user);
+        return all.stream()
+                .map(f -> toFolderResponse(f, counts))
+                .collect(Collectors.toList());
     }
 
     @Transactional(readOnly = true)
     public List<FolderTreeResponse> getFolderTree(User user) {
         List<KnowledgeFolder> all = folderRepository.findByUserOrderByNameAsc(user);
+        FolderCountIndex counts = buildFolderCountIndex(user);
         Map<Long, List<KnowledgeFolder>> byParentId = new HashMap<>();
         List<KnowledgeFolder> roots = new ArrayList<>();
 
@@ -61,7 +65,7 @@ public class KnowledgeFolderService {
         }
 
         return roots.stream()
-                .map(r -> buildTreeNode(user, r, byParentId))
+                .map(r -> buildTreeNode(r, byParentId, counts))
                 .collect(Collectors.toList());
     }
 
@@ -209,16 +213,49 @@ public class KnowledgeFolderService {
         return String.join(" / ", names);
     }
 
-    private FolderTreeResponse buildTreeNode(User user, KnowledgeFolder folder, Map<Long, List<KnowledgeFolder>> byParentId) {
-        long docCount = documentRepository.countByUserAndFolderId(user, folder.getId());
-        long noteCount = knowledgeItemRepository.findByUserAndFolderIdOrderByUpdatedAtDesc(user, folder.getId()).stream()
-                .filter(i -> i.getType() == KnowledgeItemType.NOTE).count();
-        long linkCount = knowledgeItemRepository.findByUserAndFolderIdOrderByUpdatedAtDesc(user, folder.getId()).stream()
-                .filter(i -> i.getType() == KnowledgeItemType.LINK).count();
+    private record FolderCountIndex(
+            Map<Long, Long> docCounts,
+            Map<Long, Long> noteCounts,
+            Map<Long, Long> linkCounts
+    ) {}
+
+    private FolderCountIndex buildFolderCountIndex(User user) {
+        Map<Long, Long> docCounts = new HashMap<>();
+        List<Object[]> docRows = documentRepository.countGroupedByFolderId(user);
+        if (docRows != null) {
+            for (Object[] row : docRows) {
+                if (row != null && row.length >= 2 && row[0] instanceof Number folderId && row[1] instanceof Number count) {
+                    docCounts.put(folderId.longValue(), count.longValue());
+                }
+            }
+        }
+
+        Map<Long, Long> noteCounts = new HashMap<>();
+        Map<Long, Long> linkCounts = new HashMap<>();
+        List<Object[]> itemRows = knowledgeItemRepository.countGroupedByFolderIdAndType(user);
+        if (itemRows != null) {
+            for (Object[] row : itemRows) {
+                if (row != null && row.length >= 3 && row[0] instanceof Number folderId && row[1] instanceof KnowledgeItemType type && row[2] instanceof Number count) {
+                    if (type == KnowledgeItemType.NOTE) {
+                        noteCounts.put(folderId.longValue(), count.longValue());
+                    } else if (type == KnowledgeItemType.LINK) {
+                        linkCounts.put(folderId.longValue(), count.longValue());
+                    }
+                }
+            }
+        }
+
+        return new FolderCountIndex(docCounts, noteCounts, linkCounts);
+    }
+
+    private FolderTreeResponse buildTreeNode(KnowledgeFolder folder, Map<Long, List<KnowledgeFolder>> byParentId, FolderCountIndex counts) {
+        long docCount = counts.docCounts().getOrDefault(folder.getId(), 0L);
+        long noteCount = counts.noteCounts().getOrDefault(folder.getId(), 0L);
+        long linkCount = counts.linkCounts().getOrDefault(folder.getId(), 0L);
 
         List<KnowledgeFolder> childFolders = byParentId.getOrDefault(folder.getId(), Collections.emptyList());
         List<FolderTreeResponse> children = childFolders.stream()
-                .map(c -> buildTreeNode(user, c, byParentId))
+                .map(c -> buildTreeNode(c, byParentId, counts))
                 .collect(Collectors.toList());
 
         return new FolderTreeResponse(
@@ -240,12 +277,41 @@ public class KnowledgeFolderService {
         );
     }
 
+    private FolderResponse toFolderResponse(KnowledgeFolder f, FolderCountIndex counts) {
+        long docCount = counts.docCounts().getOrDefault(f.getId(), 0L);
+        long noteCount = counts.noteCounts().getOrDefault(f.getId(), 0L);
+        long linkCount = counts.linkCounts().getOrDefault(f.getId(), 0L);
+
+        return new FolderResponse(
+                f.getId(),
+                f.getName(),
+                f.getParent() != null ? f.getParent().getId() : null,
+                f.getParent() != null ? f.getParent().getName() : null,
+                f.getDescription(),
+                f.getIcon(),
+                f.getColor(),
+                f.isPinned(),
+                f.isFavorite(),
+                docCount,
+                noteCount,
+                linkCount,
+                docCount + noteCount + linkCount,
+                f.getCreatedAt(),
+                f.getUpdatedAt()
+        );
+    }
+
     private FolderResponse toFolderResponse(User user, KnowledgeFolder f) {
         long docCount = documentRepository.countByUserAndFolderId(user, f.getId());
-        long noteCount = knowledgeItemRepository.findByUserAndFolderIdOrderByUpdatedAtDesc(user, f.getId()).stream()
-                .filter(i -> i.getType() == KnowledgeItemType.NOTE).count();
-        long linkCount = knowledgeItemRepository.findByUserAndFolderIdOrderByUpdatedAtDesc(user, f.getId()).stream()
-                .filter(i -> i.getType() == KnowledgeItemType.LINK).count();
+        long noteCount = 0L;
+        long linkCount = 0L;
+        for (KnowledgeItem item : knowledgeItemRepository.findByUserAndFolderIdOrderByUpdatedAtDesc(user, f.getId())) {
+            if (item.getType() == KnowledgeItemType.NOTE) {
+                noteCount++;
+            } else if (item.getType() == KnowledgeItemType.LINK) {
+                linkCount++;
+            }
+        }
 
         return new FolderResponse(
                 f.getId(),
